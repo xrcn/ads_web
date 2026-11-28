@@ -65,8 +65,6 @@
 			<el-button :disabled="!detailLoaded || !detail.vvReconnect?.canRequest" :loading="reconnectBusy" plain @click="requestVVReconnect">帮用户重连 VV</el-button>
 			<span class="muted" role="status">{{ vvReconnectStatusText(detail.vvReconnect) }}</span>
 		</div>
-		<h3 class="section">未决记录</h3><p class="muted">显示最多100条。请按记录标识核对本机工作明细；未确认前保留预占，不自动重发。</p>
-		<el-table v-loading="auditLoading" :data="pending" border empty-text="没有未决记录"><el-table-column prop="recordId" label="记录标识" min-width="190" show-overflow-tooltip /><el-table-column prop="workDay" label="发送日" width="120" /><el-table-column prop="state" label="状态" width="110" /><el-table-column label="操作" width="85"><template #default="{ row }"><el-button v-auth="'api/v1/system/vvHomework/attempt/resolve'" text type="primary" @click="openResolve(row)">核实</el-button></template></el-table-column></el-table>
 		<h3 class="section">审计记录</h3><el-alert v-if="auditError" :title="auditError" type="error" :closable="false" />
 		<el-table v-loading="auditLoading" :data="audits" border :empty-text="auditError ? '操作记录加载失败' : '暂无操作记录'">
 			<el-table-column label="时间（北京）" min-width="165"><template #default="{ row }">{{ beijingTime(row.at) }}</template></el-table-column>
@@ -78,23 +76,20 @@
 	</el-drawer>
 
 	<el-dialog v-model="passwordOpen" title="查看已保存密码" width="440px" @closed="clearPassword"><el-alert v-if="passwordError" :title="passwordError" type="error" :closable="false" /><p>此操作已记录审计。关闭窗口或30秒后自动清除显示。</p><div v-loading="passwordLoading" class="secret" v-if="!passwordError">{{ password }}</div></el-dialog>
-	<el-dialog v-model="resolveOpen" title="核实未决记录" width="540px" :close-on-click-modal="false">
-		<el-alert v-if="resolutionError" :title="resolutionError" type="error" :closable="false" /><el-form label-position="top"><el-form-item label="记录标识"><el-input :model-value="resolution.recordId" readonly /></el-form-item><el-form-item label="核实结果"><el-select v-model="resolution.status"><el-option label="确认未发送" value="NOT_SENT" /><el-option label="已取得真实成功回执" value="CONFIRMED" /></el-select></el-form-item><el-form-item v-if="resolution.status === 'CONFIRMED'" label="真实消息ID"><el-input v-model="resolution.messageId" maxlength="512" /></el-form-item><el-form-item label="核实依据"><el-input v-model="resolution.reason" type="textarea" maxlength="500" :rows="3" /></el-form-item><el-alert title="核实不会触发消息发送。活跃的在途许可不能更正。" type="warning" :closable="false" /></el-form><template #footer><el-button @click="resolveOpen = false">取消</el-button><el-button type="primary" :loading="resolving" @click="resolve">保存核实结果</el-button></template>
-	</el-dialog>
 	</div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { ElMessage, type TableInstance } from 'element-plus';
-import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, resolveHomeworkAttempt, type HomeworkUser, type UserQuery, type Pending, type Audit, type VVReconnectStatus } from '/@/api/vvHomework';
+import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus } from '/@/api/vvHomework';
 defineOptions({ name: 'vvHomeworkUsers' });
 const usersTable = ref<TableInstance>();
 const query = reactive<UserQuery>({ keyword: '', status: '', online: '', authorization: '', pageNum: 1, pageSize: 20 });
 const users = ref<HomeworkUser[]>([]), total = ref(0), loading = ref(false), listError = ref('');
 const detail = ref<HomeworkUser>(), detailOpen = ref(false), detailError = ref(''), auditError = ref(''), auditLoading = ref(false);
 const detailLoaded = ref(false);
-const audits = ref<Audit[]>([]), pending = ref<Pending[]>([]), auditTotal = ref(0), auditPage = ref(1);
+const audits = ref<Audit[]>([]), auditTotal = ref(0), auditPage = ref(1);
 const auditEvents: Record<string, [string, string]> = {
 	REGISTER: ['首次登记', '该账号首次使用软件，已创建软件用户记录。'],
 	LOGIN: ['登录软件', '软件账号身份验证通过。'],
@@ -240,10 +235,9 @@ function auditDescription(row: Audit) {
 const editOpen = ref(false), editing = ref<HomeworkUser>(), saving = ref(false), editDate = ref('');
 const edit = reactive({ dailyLimit: 200, status: 1, remark: '' });
 const passwordOpen = ref(false), passwordLoading = ref(false), password = ref('');
-const resolveOpen = ref(false), resolving = ref(false), resolution = reactive({ recordId: '', status: 'NOT_SENT', messageId: '', reason: '' });
 let listGeneration = 0, detailGeneration = 0, auditGeneration = 0, listController: AbortController | undefined, detailController: AbortController | undefined, auditController: AbortController | undefined, passwordController: AbortController | undefined, passwordTimer: ReturnType<typeof setTimeout> | undefined;
 const lifetime = new AbortController();
-const editError = ref(''), passwordError = ref(''), resolutionError = ref('');
+const editError = ref(''), passwordError = ref('');
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 const reconnectBusy = ref(false);
@@ -265,8 +259,8 @@ function openEdit(u: HomeworkUser) { editError.value = ''; editing.value = u; Ob
 async function saveEdit() { if (!editing.value) return; if (!Number.isInteger(edit.dailyLimit)) { ElMessage.warning('请填写每日上限'); return; } const date = editDate.value ? new Date(editDate.value.replace(' ', 'T') + '+08:00') : null; if (date && Number.isNaN(date.getTime())) { ElMessage.warning('请填写有效的北京时间'); return; } const expiresAt = date ? date.toISOString() : null; saving.value = true; editError.value = ''; try { await saveHomeworkAuthorization({ registrationId:editing.value.registrationId,id: editing.value.id, revision: editing.value.revision, expiresAt, ...edit }, lifetime.signal); if (!lifetime.signal.aborted) { editOpen.value = false; ElMessage.success('授权已保存'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) editError.value = homeworkError(problem); } finally { saving.value = false; } }
 async function toggle(u: HomeworkUser) { try { await setHomeworkStatus(u, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success(u.status ? '账号已停用' : '账号已启用'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) listError.value = homeworkError(problem); } }
 async function openDetail(u: HomeworkUser) { closeDetail(); detailOpen.value = true; detail.value = u; auditPage.value = 1; const generation = ++detailGeneration; detailController = new AbortController(); void loadAudit(); try { const res = await getHomeworkUser(u.id, detailController.signal); if (generation === detailGeneration && detailOpen.value) { detail.value = res.data; detailLoaded.value = true; scheduleVVReconnectRefresh(); } } catch { if (generation === detailGeneration && detailOpen.value) detailError.value = '详情加载失败，可关闭后重新打开。'; } }
-async function loadAudit() { if (!detail.value) return; const id = detail.value.id, generation = ++auditGeneration; auditController?.abort(); auditController = new AbortController(); auditLoading.value = true; auditError.value = ''; try { const res = await getHomeworkAudit(id, auditPage.value, auditController.signal); if (generation === auditGeneration && detail.value?.id === id) { audits.value = res.data.list; pending.value = res.data.pending; auditTotal.value = res.data.total; } } catch { if (generation === auditGeneration && detailOpen.value) auditError.value = '审计加载失败，可重新打开详情重试。'; } finally { if (generation === auditGeneration) auditLoading.value = false; } }
-function closeDetail() { ++detailGeneration; ++auditGeneration; detailController?.abort(); auditController?.abort(); clearTimeout(reconnectTimer); reconnectBusy.value = false; detailLoaded.value = false; detailError.value = ''; auditError.value = ''; audits.value = []; pending.value = []; auditTotal.value = 0; clearPassword(); }
+async function loadAudit() { if (!detail.value) return; const id = detail.value.id, generation = ++auditGeneration; auditController?.abort(); auditController = new AbortController(); auditLoading.value = true; auditError.value = ''; try { const res = await getHomeworkAudit(id, auditPage.value, auditController.signal); if (generation === auditGeneration && detail.value?.id === id) { audits.value = res.data.list; auditTotal.value = res.data.total; } } catch { if (generation === auditGeneration && detailOpen.value) auditError.value = '审计加载失败，可重新打开详情重试。'; } finally { if (generation === auditGeneration) auditLoading.value = false; } }
+function closeDetail() { ++detailGeneration; ++auditGeneration; detailController?.abort(); auditController?.abort(); clearTimeout(reconnectTimer); reconnectBusy.value = false; detailLoaded.value = false; detailError.value = ''; auditError.value = ''; audits.value = []; auditTotal.value = 0; clearPassword(); }
 
 function scheduleVVReconnectRefresh() {
 	clearTimeout(reconnectTimer);
@@ -321,8 +315,6 @@ async function requestVVReconnect() {
 async function forceLogout() { if (!detail.value) return; try { await logoutHomeworkUser(detail.value, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success('已停止该软件会话的新派发'); detailOpen.value = false; await load(); } } catch (problem) { if (!lifetime.signal.aborted) detailError.value = homeworkError(problem); } }
 function clearPassword() { passwordController?.abort(); password.value = ''; passwordError.value = ''; if (passwordTimer) clearTimeout(passwordTimer); passwordTimer = undefined; passwordOpen.value = false; }
 async function showPassword() { if (!detail.value) return; clearPassword(); passwordController = new AbortController(); const controller = passwordController; passwordOpen.value = true; passwordLoading.value = true; try { const res = await viewHomeworkPassword(detail.value.id, controller.signal,detail.value.registrationId); if (!controller.signal.aborted && passwordOpen.value) { password.value = res.data.password; passwordTimer = setTimeout(clearPassword, 30000); } } catch (problem) { if (!controller.signal.aborted && passwordOpen.value) passwordError.value = homeworkError(problem); } finally { passwordLoading.value = false; } }
-function openResolve(row: Pending) { resolutionError.value = ''; Object.assign(resolution, { recordId: row.recordId, status: 'NOT_SENT', messageId: '', reason: '' }); resolveOpen.value = true; }
-async function resolve() { if (!detail.value) return; if (resolution.reason.trim().length < 2 || (resolution.status === 'CONFIRMED' && !resolution.messageId.trim())) { ElMessage.warning('请填写核实依据及必要的真实消息ID'); return; } resolving.value = true; try { await resolveHomeworkAttempt({ registrationId:detail.value.registrationId,id: detail.value.id, ...resolution }, lifetime.signal); if (!lifetime.signal.aborted) { resolveOpen.value = false; ElMessage.success('核实结果已记录'); await loadAudit(); await load(); } } catch (problem) { if (!lifetime.signal.aborted) resolutionError.value = homeworkError(problem); } finally { resolving.value = false; } }
 const deleteOpen = ref(false), deleting = ref(false), deleteError = ref(''), deleteConfirmation = ref('');
 const deletingUser = ref<HomeworkUser>();
 function closeDelete() { deletingUser.value = undefined; deleteConfirmation.value = ''; deleteError.value = ''; }

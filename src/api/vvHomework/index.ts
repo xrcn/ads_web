@@ -15,7 +15,6 @@ export interface HomeworkUser {
 	ipRegion?: string;
 	vvReconnect?: VVReconnectStatus;
 }
-export interface Pending { recordId: string; workDay: string; state: string; kind: string; at: string }
 export interface Audit { id: number; actorId: number; event: string; detail: string; at: string }
 interface Response<T> { code: number; message: string; data: T }
 export interface UserQuery { keyword: string; status: string; online: string; authorization: string; pageNum: number; pageSize: number; sortBy?: string; sortOrder?: 'ascending' | 'descending' | '' }
@@ -26,14 +25,13 @@ export const getHomeworkConfig = (signal?: AbortSignal) => get<HomeworkConfig>('
 export const saveHomeworkConfig = (data: HomeworkConfig, signal?: AbortSignal) => write('/config', 'put', data, signal);
 export const listHomeworkUsers = (params: UserQuery, signal?: AbortSignal) => get<{ list: HomeworkUser[]; total: number }>('/user/list', params, signal);
 export const getHomeworkUser = (id: number, signal?: AbortSignal) => get<HomeworkUser>('/user/detail', { id }, signal);
-export const getHomeworkAudit = (id: number, pageNum: number, signal?: AbortSignal) => get<{ list: Audit[]; total: number; pending: Pending[] }>('/user/audit', { id, pageNum, pageSize: 20 }, signal);
+export const getHomeworkAudit = (id: number, pageNum: number, signal?: AbortSignal) => get<{ list: Audit[]; total: number }>('/user/audit', { id, pageNum, pageSize: 20 }, signal);
 export const saveHomeworkAuthorization = (data: Pick<HomeworkUser, 'registrationId' | 'id' | 'revision' | 'status' | 'expiresAt' | 'dailyLimit' | 'remark'>, signal?: AbortSignal) => write('/user/authorization', 'put', data, signal);
 export const setHomeworkStatus = (u: HomeworkUser, signal?: AbortSignal) => write('/user/status', 'put', { registrationId: u.registrationId, id: u.id, revision: u.revision, status: u.status ? 0 : 1 }, signal);
 export const logoutHomeworkUser = (u: HomeworkUser, signal?: AbortSignal) => write('/user/logout', 'post', { registrationId: u.registrationId, id: u.id, revision: u.revision }, signal);
 export const requestHomeworkVVReconnect = (u: HomeworkUser, sessionKey: string, signal?: AbortSignal) =>
 	write<VVReconnectStatus>('/user/reconnect', 'post', { registrationId: u.registrationId, id: u.id, revision: u.revision, sessionKey }, signal);
 export const viewHomeworkPassword = (id: number, signal?: AbortSignal, registrationId?: string) => write<{ password: string }>('/user/password', 'post', { id,registrationId }, signal);
-export const resolveHomeworkAttempt = (data: { registrationId: string; id: number; recordId: string; status: string; messageId: string; reason: string }, signal?: AbortSignal) => write('/attempt/resolve', 'post', data, signal);
 
 export function beijingTime(value: string | null): string { return value ? new Date(value).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai', hour12: false }) : '—'; }
 export const authorizationNames: Record<string, string> = { PENDING: '待授权', VALID: '有效', EXPIRED: '已到期', DISABLED: '已停用' };
