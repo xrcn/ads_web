@@ -69,6 +69,8 @@
 			:user="{ id: detail.id, registrationId: detail.registrationId }" />
 		<UserWorkOverview v-if="detailOpen && detailLoaded && detail" :key="`overview:${detail.registrationId}`"
 			:user="{ id: detail.id, registrationId: detail.registrationId }" />
+		<UserRemoteWorkStart v-if="detailOpen && detailLoaded && detail" :key="`work-start:${detail.registrationId}`"
+			:user="{ id: detail.id, registrationId: detail.registrationId }" @changed="loadAudit" />
 		<h3 class="section">审计记录</h3><el-alert v-if="auditError" :title="auditError" type="error" :closable="false" />
 		<el-table v-loading="auditLoading" :data="audits" border :empty-text="auditError ? '操作记录加载失败' : '暂无操作记录'">
 			<el-table-column label="时间（北京）" min-width="165"><template #default="{ row }">{{ beijingTime(row.at) }}</template></el-table-column>
@@ -88,6 +90,7 @@ import { onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { ElMessage, type TableInstance } from 'element-plus';
 import UserUpdateRestart from '../components/UserUpdateRestart.vue';
 import UserWorkOverview from '../components/UserWorkOverview.vue';
+import UserRemoteWorkStart from '../components/UserRemoteWorkStart.vue';
 import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus } from '/@/api/vvHomework';
 defineOptions({ name: 'vvHomeworkUsers' });
 const usersTable = ref<TableInstance>();
@@ -97,6 +100,8 @@ const detail = ref<HomeworkUser>(), detailOpen = ref(false), detailError = ref('
 const detailLoaded = ref(false);
 const audits = ref<Audit[]>([]), auditTotal = ref(0), auditPage = ref(1);
 const auditEvents: Record<string, [string, string]> = {
+	VV_ADMIN_WORK_START_REQUESTED: ['管理员请求开启自动作业', '已向当前小助手下发开启自动作业指令。'],
+	VV_ADMIN_WORK_START_RESULT: ['远程开启自动作业结果', '小助手已回报开启自动作业结果。'],
 	REGISTER: ['首次登记', '该账号首次使用软件，已创建软件用户记录。'],
 	LOGIN: ['登录软件', '软件账号身份验证通过。'],
 	LOGOUT: ['退出软件', '软件会话已结束。'],
