@@ -104,7 +104,7 @@ const query = reactive({kind:'',status:'',batchId:'',dispatch:'',userId:'',code:
 const rows = ref<CodeRecord[]>([]);
 const selected = ref<CodeRecord[]>([]);
 const codeTable = ref<{clearSelection(): void; toggleRowSelection(row: CodeRecord, selected: boolean): void}>();
-const issuableSelection = computed(() => selected.value.filter(row => row.status === 'UNUSED' && !row.issuedAt));
+const issuableSelection = computed(() => selected.value.filter(row => (row.status === 'UNUSED' || row.status === 'USED') && !row.issuedAt));
 const manualCopy = ref('');
 const manualCopyIDs = ref<number[]>([]);
 const total = ref(0);
@@ -239,7 +239,7 @@ async function markIssued() {
  if (!ids.length || busy.value || loading.value) return;
  let note = '';
  try {
-  const result = await ElMessageBox.prompt('确认这 ' + ids.length + ' 枚授权码已实际发出。', '标记已发', {
+  const result = await ElMessageBox.prompt('确认这 ' + ids.length + ' 枚授权码已实际发出。系统记录的是本次标记时间。', '标记已发', {
    inputPlaceholder: '接收人备注（可选）',
    inputValidator: (value: string) => Array.from((value ?? '').trim()).length <= 120 || '备注最多 120 字',
    confirmButtonText: '标记已发',
