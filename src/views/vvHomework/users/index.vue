@@ -65,6 +65,8 @@
 			<el-button :disabled="!detailLoaded || !detail.vvReconnect?.canRequest" :loading="reconnectBusy" plain @click="requestVVReconnect">帮用户重连 VV</el-button>
 			<span class="muted" role="status">{{ vvReconnectStatusText(detail.vvReconnect) }}</span>
 		</div>
+		<UserWorkOverview v-if="detailOpen && detailLoaded && detail" :key="`overview:${detail.registrationId}`"
+			:user="{ id: detail.id, registrationId: detail.registrationId }" />
 		<h3 class="section">审计记录</h3><el-alert v-if="auditError" :title="auditError" type="error" :closable="false" />
 		<el-table v-loading="auditLoading" :data="audits" border :empty-text="auditError ? '操作记录加载失败' : '暂无操作记录'">
 			<el-table-column label="时间（北京）" min-width="165"><template #default="{ row }">{{ beijingTime(row.at) }}</template></el-table-column>
@@ -82,6 +84,7 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { ElMessage, type TableInstance } from 'element-plus';
+import UserWorkOverview from '../components/UserWorkOverview.vue';
 import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus } from '/@/api/vvHomework';
 defineOptions({ name: 'vvHomeworkUsers' });
 const usersTable = ref<TableInstance>();

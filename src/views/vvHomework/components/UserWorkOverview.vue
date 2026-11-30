@@ -1,0 +1,145 @@
+<template>
+	<section v-if="canReadStatus || canReadTemplates" class="work-overview">
+		<div v-if="canReadStatus" class="work-status" role="status">
+			<strong>作业状态</strong>
+			<el-tag :type="status?.state === 'RUNNING' && !statusError ? 'success' : 'info'">{{ statusText }}</el-tag>
+			<span v-if="status?.reportedAt" class="muted">最后上报 {{ beijingTime(status.reportedAt) }}</span>
+		</div>
+		<el-button v-if="canReadTemplates" plain @click="openTemplateView">启用文案</el-button>
+	</section>
+
+	<el-dialog v-model="open" title="启用文案" width="min(680px, calc(100vw - 32px))" append-to-body destroy-on-close @close="closeTemplateView">
+		<div v-loading="templateBusy && !templates" class="template-view">
+			<el-alert v-if="templateError" title="文案读取失败" type="error" :closable="false">
+				<el-button text type="primary" @click="loadTemplates">重试</el-button>
+			</el-alert>
+			<template v-if="open && templates">
+				<div class="sync-time">
+					<span v-if="templates.syncedAt">最近成功同步 {{ beijingTime(templates.syncedAt) }}</span>
+					<span v-else>暂无已同步文案</span>
+					<el-tag v-if="templates.state === 'SYNCING'" type="warning">待同步</el-tag>
+				</div>
+				<p v-if="templates.state === 'SYNCING'" class="muted">
+					{{ templates.syncedAt ? '当前显示最近一次同步成功的版本。' : '小助手正在同步文案和素材。' }}
+				</p>
+				<article v-if="templates.snapshot.designated && templates.version" :key="`designated:${templates.version}`" class="template-card">
+					<h3>{{ templates.snapshot.designated.name }} <el-tag size="small">本轮指定作业</el-tag></h3>
+					<TemplateContents :items="templates.snapshot.designated.items" :user="user" :version="templates.version" :can-read-media="canReadMedia" />
+				</article>
+				<template v-if="templates.version">
+					<article v-for="template in templates.snapshot.templates" :key="`${templates.version}:${template.id}`" class="template-card">
+						<h3>{{ template.name }}</h3>
+						<TemplateContents :items="template.items" :user="user" :version="templates.version" :can-read-media="canReadMedia" />
+					</article>
+					<p v-if="!templates.snapshot.templates.length" class="muted">当前没有已启用的文案。</p>
+				</template>
+			</template>
+		</div>
+	</el-dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { auth } from '/@/utils/authFunction';
+import { beijingTime } from '/@/api/vvHomework';
+import { getWorkStatus, getWorkTemplates, type WorkOverviewUser, type WorkStatusView, type WorkTemplateView } from '/@/api/vvHomework/workOverview';
+import TemplateContents from './UserTemplateContents.vue';
+
+const props = defineProps<{ user: WorkOverviewUser }>();
+const permission = 'api/v1/system/vvHomework/user/';
+const canReadStatus = computed(() => auth(permission + 'work-status'));
+const canReadTemplates = computed(() => auth(permission + 'templates'));
+const canReadMedia = computed(() => auth(permission + 'template-media'));
+const status = ref<WorkStatusView>(), templates = ref<WorkTemplateView>();
+const open = ref(false), statusError = ref(false), templateError = ref(false), templateBusy = ref(false);
+const statusText = computed(() => {
+	if (statusError.value) return '状态读取失败';
+	switch (status.value?.state) {
+		case 'RUNNING': return status.value.mode === 'automatic' ? '自动作业开启中' : '指定作业开启中';
+		case 'PAUSED': return '已暂停';
+		case 'STOPPED': return '已停止';
+		case 'OFFLINE': return '离线';
+		case 'UNREPORTED': return '未上报';
+		default: return '正在读取';
+	}
+});
+
+let statusRequest: AbortController | undefined;
+let templateRequest: AbortController | undefined;
+let timer: ReturnType<typeof setInterval> | undefined;
+
+async function loadStatus() {
+	if (!canReadStatus.value || statusRequest) return;
+	const current = new AbortController();
+	statusRequest = current;
+	try {
+		const result = await getWorkStatus(props.user, current.signal);
+		if (!current.signal.aborted) {
+			status.value = result.data;
+			statusError.value = false;
+		}
+	} catch {
+		if (!current.signal.aborted) statusError.value = true;
+	} finally {
+		if (statusRequest === current) statusRequest = undefined;
+	}
+}
+
+async function loadTemplates() {
+	if (!open.value || !canReadTemplates.value || templateRequest) return;
+	const current = new AbortController();
+	templateRequest = current;
+	templateBusy.value = true;
+	try {
+		const result = await getWorkTemplates(props.user, current.signal);
+		if (!current.signal.aborted) {
+			templates.value = result.data;
+			templateError.value = false;
+		}
+	} catch {
+		if (!current.signal.aborted) templateError.value = true;
+	} finally {
+		if (templateRequest === current) {
+			templateRequest = undefined;
+			templateBusy.value = false;
+		}
+	}
+}
+
+function openTemplateView() {
+	open.value = true;
+	void loadTemplates();
+}
+
+function closeTemplateView() {
+	templateRequest?.abort();
+	templateRequest = undefined;
+	templates.value = undefined;
+	templateBusy.value = false;
+	templateError.value = false;
+}
+
+onMounted(() => {
+	void loadStatus();
+	timer = setInterval(() => {
+		void loadStatus();
+		void loadTemplates();
+	}, 10000);
+});
+
+onBeforeUnmount(() => {
+	clearInterval(timer);
+	statusRequest?.abort();
+	closeTemplateView();
+});
+</script>
+
+<style scoped>
+.work-overview, .work-status, .sync-time { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.work-overview { justify-content: space-between; margin-top: 16px; }
+.work-status strong { margin-right: 4px; }
+.template-view { min-height: 36px; max-height: 66vh; overflow: auto; }
+.sync-time, .muted { color: var(--el-text-color-secondary); }
+.template-card { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--el-border-color-light); border-radius: 6px; }
+.template-card h3 { margin: 0; overflow-wrap: anywhere; }
+</style>
