@@ -65,6 +65,8 @@
 			<el-button :disabled="!detailLoaded || !detail.vvReconnect?.canRequest" :loading="reconnectBusy" plain @click="requestVVReconnect">帮用户重连 VV</el-button>
 			<span class="muted" role="status">{{ vvReconnectStatusText(detail.vvReconnect) }}</span>
 		</div>
+		<UserUpdateRestart v-if="detailOpen && detailLoaded && detail" :key="`update-restart:${detail.registrationId}`"
+			:user="{ id: detail.id, registrationId: detail.registrationId }" />
 		<UserWorkOverview v-if="detailOpen && detailLoaded && detail" :key="`overview:${detail.registrationId}`"
 			:user="{ id: detail.id, registrationId: detail.registrationId }" />
 		<h3 class="section">审计记录</h3><el-alert v-if="auditError" :title="auditError" type="error" :closable="false" />
@@ -84,6 +86,7 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { ElMessage, type TableInstance } from 'element-plus';
+import UserUpdateRestart from '../components/UserUpdateRestart.vue';
 import UserWorkOverview from '../components/UserWorkOverview.vue';
 import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus } from '/@/api/vvHomework';
 defineOptions({ name: 'vvHomeworkUsers' });
@@ -113,6 +116,8 @@ const auditEvents: Record<string, [string, string]> = {
 	VV_ADMIN_RECONNECT_REQUESTED: ['管理员请求 VV 重连', '请求已提交，等待用户的小助手处理。'],
 	VV_ADMIN_RECONNECT_CLAIMED: ['小助手已接收重连请求', '小助手已接收请求，将按在线状态判断。'],
 	VV_ADMIN_RECONNECT_RESULT: ['管理员重连结果', '小助手已上报处理结果。'],
+	VV_ADMIN_UPDATE_RESTART_REQUESTED: ['管理员请求更新重启', '已为当前软件会话下发更新指令。'],
+	VV_ADMIN_UPDATE_RESTART_PHASE: ['小助手更新进度', '详情中的更新状态已刷新。'],
 };
 
 const vvConnectionReasons: Record<string, string> = {
