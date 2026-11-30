@@ -1,6 +1,7 @@
 import request from '/@/utils/request';
+import type { WorkSettings, WorkSettingsView } from './workSettings';
 
-export interface HomeworkConfig { allowRegistration: boolean; autoGrant: boolean; durationHours: number; dailyLimit: number; revision: number; description: string }
+export interface HomeworkConfig { allowRegistration: boolean; autoGrant: boolean; durationHours: number; dailyLimit: number; revision: number; description: string; defaultWorkSettings?: WorkSettings }
 export interface Usage { day: string; confirmed: number; reserved: number; remaining: number }
 export interface VVReconnectStatus {
 	sessionKey?: string; requestId?: string; expiresAt?: string; reason?: string; actorId?: number; canRequest: boolean;
@@ -8,10 +9,12 @@ export interface VVReconnectStatus {
 		'QUEUED' | 'CLAIMED' | 'EXPIRED' | 'BLOCKED' | 'FAILED' | 'SUCCEEDED';
 }
 export interface HomeworkUser {
+	update?: { required: boolean; minimumBuild: number; effectiveAt: number; reason: string };
 	id: number; registrationId: string; sex: number | null; vvAccount: string; nickname: string; avatarUrl: string; virtualRoleSex: number | null; profileSource: string;
 	status: number; expiresAt: string | null; dailyLimit: number; revision: number; remark: string; hasPassword: boolean;
 	softwareOnline: boolean; vvReady: boolean; createdAt: string; lastLoginAt: string; lastActiveAt: string | null; offlineAt: string | null; offlineReason: string;
 	clientVersion: string; buildId: string; ip: string; totalSuccess: number; usage: Usage; authorization: { status: string; allowed: boolean };
+	transferredTo?: { vvAccount: string; nickname: string };
 	ipRegion?: string;
 	vvReconnect?: VVReconnectStatus;
 }
@@ -25,6 +28,9 @@ export const getHomeworkConfig = (signal?: AbortSignal) => get<HomeworkConfig>('
 export const saveHomeworkConfig = (data: HomeworkConfig, signal?: AbortSignal) => write('/config', 'put', data, signal);
 export const listHomeworkUsers = (params: UserQuery, signal?: AbortSignal) => get<{ list: HomeworkUser[]; total: number }>('/user/list', params, signal);
 export const getHomeworkUser = (id: number, signal?: AbortSignal) => get<HomeworkUser>('/user/detail', { id }, signal);
+export const getHomeworkWorkSettings = (id: number, signal?: AbortSignal) => get<WorkSettingsView | null>('/user/work-settings', { id, includeDraft: true }, signal);
+export const saveHomeworkWorkSettings = (data: { userId: number; registrationId: string; revision: number; settings: WorkSettings }, signal?: AbortSignal) =>
+	write<WorkSettingsView>('/user/work-settings/edit', 'put', data, signal);
 export const getHomeworkAudit = (id: number, pageNum: number, signal?: AbortSignal) => get<{ list: Audit[]; total: number }>('/user/audit', { id, pageNum, pageSize: 20 }, signal);
 export const saveHomeworkAuthorization = (data: Pick<HomeworkUser, 'registrationId' | 'id' | 'revision' | 'status' | 'expiresAt' | 'dailyLimit' | 'remark'>, signal?: AbortSignal) => write('/user/authorization', 'put', data, signal);
 export const setHomeworkStatus = (u: HomeworkUser, signal?: AbortSignal) => write('/user/status', 'put', { registrationId: u.registrationId, id: u.id, revision: u.revision, status: u.status ? 0 : 1 }, signal);

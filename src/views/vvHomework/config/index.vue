@@ -7,9 +7,11 @@
 			<el-form-item label="允许新用户登记"><el-switch v-model="form.allowRegistration" /><span class="hint">关闭后已登记用户仍可登录。</span></el-form-item>
 			<el-form-item label="首次登录自动授权"><el-switch v-model="form.autoGrant" /><span class="hint">关闭时新用户可登录VV，但不能采集或作业，由后台单独开通。</span></el-form-item>
 			<el-form-item label="首次可用时长（小时）"><el-input-number v-model="form.durationHours" :min="form.autoGrant ? 1 : 0" :max="87600" :precision="0" /><span class="hint">自动授权开启时必须大于0，已有用户的到期时间不变。</span></el-form-item>
-			<el-form-item label="默认每日成功触达上限（0表示禁止发送）"><el-input-number v-model="form.dailyLimit" :min="0" :max="10000" :precision="0" /><span class="hint">按不同收件 ID 计数，自动与指定作业共享；0表示禁止发送。</span></el-form-item>
 			<el-form-item label="配置说明"><el-input v-model="form.description" type="textarea" :rows="3" maxlength="500" show-word-limit /></el-form-item>
-			<el-form-item><el-button v-auth="'api/v1/system/vvHomework/config'" type="primary" :loading="saving" @click="save">保存首登配置</el-button></el-form-item>
+			<el-divider content-position="left">默认执行设置</el-divider>
+			<el-form-item label="默认每日成功触达上限（0 表示禁止发送）"><el-input-number v-model="form.dailyLimit" :min="0" :max="10000" :precision="0" /><span class="hint">按不同收件 VV ID 计数，自动作业与指定作业共用。</span></el-form-item>
+			<WorkSettingsForm v-if="form.defaultWorkSettings" v-model="form.defaultWorkSettings" :disabled="loading || saving" />
+			<el-form-item><el-button v-auth="'api/v1/system/vvHomework/config'" type="primary" :loading="saving" @click="save">保存默认执行设置</el-button></el-form-item>
 		</el-form>
 	</el-card>
 </template>
@@ -18,6 +20,7 @@
 import { onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { getHomeworkConfig, saveHomeworkConfig, homeworkError, type HomeworkConfig } from '/@/api/vvHomework';
+import WorkSettingsForm from '../components/WorkSettingsForm.vue';
 defineOptions({ name: 'vvHomeworkConfig' });
 const form = reactive<HomeworkConfig>({ allowRegistration: true, autoGrant: false, durationHours: 0, dailyLimit: 0, revision: 0, description: '' });
 const loading = ref(false), saving = ref(false), loaded = ref(false), error = ref('');
@@ -33,7 +36,7 @@ async function save() {
 	if (!Number.isInteger(form.dailyLimit) || !Number.isInteger(form.durationHours)) { ElMessage.warning('请完整填写时长和每日上限'); return; }
 	if (form.autoGrant && form.durationHours <= 0) { ElMessage.warning('自动授权时请填写正数小时'); return; }
 	saving.value = true;
-	try { await saveHomeworkConfig({ ...form }, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success('首登配置已保存，已有用户保持原授权'); await load(); } }
+	try { await saveHomeworkConfig({ ...form }, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success('默认配置已保存，将用于后续新登记账号'); await load(); } }
 	catch (problem) { if (!lifetime.signal.aborted) error.value = homeworkError(problem) + ' 编辑内容已保留，可重新加载核对修订号。'; }
 	finally { saving.value = false; }
 }

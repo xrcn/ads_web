@@ -13,13 +13,25 @@
 		<el-table ref="usersTable" v-loading="loading" :data="users" border stripe @sort-change="handleSortChange" empty-text="暂无软件用户，用户通过 VV 身份校验后会自动登记。">
 			<el-table-column prop="vvAccount" label="用户" sortable="custom" min-width="230" fixed><template #default="{ row }"><div class="identity"><el-avatar :src="row.avatarUrl" :size="38">VV</el-avatar><div><strong>{{ row.vvAccount }}</strong><div class="muted">{{ row.nickname || '昵称未获取' }}</div></div></div></template></el-table-column>
 			<el-table-column prop="sex" label="性别" sortable="custom" width="85"><template #default="{ row }">{{ row.sex === 1 ? '男' : row.sex === 2 ? '女' : '未知' }}</template></el-table-column>
-			<el-table-column prop="authorization" label="授权" sortable="custom" width="95"><template #default="{ row }"><el-tag :type="row.authorization.status === 'VALID' ? 'success' : 'warning'">{{ authorizationNames[row.authorization.status] }}</el-tag></template></el-table-column>
+			<el-table-column prop="authorization" label="授权" sortable="custom" width="95">
+				<template #default="{ row }">
+					<el-tooltip
+						v-if="row.transferredTo"
+						:content="row.transferredTo.nickname ? '转给：' + row.transferredTo.nickname : '转给：VV 号 ' + row.transferredTo.vvAccount + '（昵称不可用）'"
+						:trigger="['hover', 'focus']"
+						placement="top"
+					>
+						<el-tag type="info" tabindex="0">已转出</el-tag>
+					</el-tooltip>
+					<el-tag v-else :type="row.authorization.status === 'VALID' ? 'success' : 'warning'">{{ authorizationNames[row.authorization.status] }}</el-tag>
+				</template>
+			</el-table-column>
 			<el-table-column prop="expiresAt" label="到期时间（北京）" sortable="custom" min-width="185"><template #default="{ row }">{{ beijingTime(row.expiresAt) }}</template></el-table-column>
 			<el-table-column prop="confirmed" label="今日成功 / 日限" sortable="custom" width="140"><template #default="{ row }">{{ row.usage.confirmed }} / {{ row.dailyLimit }}</template></el-table-column>
 			<el-table-column prop="reserved" label="预占 / 剩余" sortable="custom" width="120"><template #default="{ row }">{{ row.usage.reserved }} / {{ row.usage.remaining }}</template></el-table-column>
 			<el-table-column prop="softwareOnline" label="软件 / VV" sortable="custom" width="150"><template #default="{ row }"><el-tag :type="row.softwareOnline ? 'success' : 'info'">{{ row.softwareOnline ? '在线' : '离线' }}</el-tag><div class="muted">VV {{ row.vvReady ? '已连接' : '未连接' }}</div></template></el-table-column>
 			<el-table-column prop="lastActiveAt" label="最近活跃（北京）" sortable="custom" min-width="185"><template #default="{ row }">{{ beijingTime(row.lastActiveAt) }}</template></el-table-column>
-			<el-table-column prop="buildId" label="上报 build" sortable="custom" min-width="205"><template #default="{ row }">{{ row.buildId || '未上报' }}</template></el-table-column>
+			<el-table-column prop="buildId" label="上报 build / 更新要求" sortable="custom" min-width="205"><template #default="{ row }"><div>{{ row.buildId || '未上报' }}</div><el-tag v-if="row.update?.required" type="warning">{{ row.softwareOnline ? '必须更新' : '上次版本低于门槛' }}</el-tag><div class="muted">{{ !row.softwareOnline ? '离线，待下次连接确认' : row.update?.minimumBuild ? `最低 ${row.update.minimumBuild}` : '无强制版本门槛' }}</div></template></el-table-column>
 			<el-table-column label="操作" width="300" fixed="right"><template #default="{ row }"><el-button text @click="openDetail(row)">详情</el-button><el-button v-auth="'api/v1/system/vvHomework/user/authorization'" text type="primary" @click="openEdit(row)">授权</el-button><el-button v-auth="'api/v1/system/vvHomework/user/status'" text @click="toggle(row)">{{ row.status ? '停用' : '启用' }}</el-button><el-button v-auth="'api/v1/system/vvHomework/user/delete'" text type="danger" :disabled="row.softwareOnline" :title="row.softwareOnline ? '请先在详情中强制下线' : '彻底删除此用户'" @click="openDelete(row)">删除</el-button></template></el-table-column>
 		</el-table>
 		<pagination v-show="total > 0" v-model:page="query.pageNum" v-model:limit="query.pageSize" :total="total" @pagination="load" />
@@ -71,6 +83,8 @@
 			:user="{ id: detail.id, registrationId: detail.registrationId }" />
 		<UserRemoteWorkStart v-if="detailOpen && detailLoaded && detail" :key="`work-start:${detail.registrationId}`"
 			:user="{ id: detail.id, registrationId: detail.registrationId }" @changed="loadAudit" />
+		<UserWorkSettings v-if="detailOpen && detailLoaded && detail" :key="detail.registrationId" v-auth="'api/v1/system/vvHomework/user/work-settings'"
+			:user-id="detail.id" :registration-id="detail.registrationId" />
 		<h3 class="section">审计记录</h3><el-alert v-if="auditError" :title="auditError" type="error" :closable="false" />
 		<el-table v-loading="auditLoading" :data="audits" border :empty-text="auditError ? '操作记录加载失败' : '暂无操作记录'">
 			<el-table-column label="时间（北京）" min-width="165"><template #default="{ row }">{{ beijingTime(row.at) }}</template></el-table-column>
@@ -91,6 +105,7 @@ import { ElMessage, type TableInstance } from 'element-plus';
 import UserUpdateRestart from '../components/UserUpdateRestart.vue';
 import UserWorkOverview from '../components/UserWorkOverview.vue';
 import UserRemoteWorkStart from '../components/UserRemoteWorkStart.vue';
+import UserWorkSettings from '../components/UserWorkSettings.vue';
 import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus } from '/@/api/vvHomework';
 defineOptions({ name: 'vvHomeworkUsers' });
 const usersTable = ref<TableInstance>();
@@ -110,6 +125,7 @@ const auditEvents: Record<string, [string, string]> = {
 	AUTHORIZATION_TRANSFER_IN: ['授权转入', '已记录授权转入，详情暂不可读。'],
 	FORCE_LOGOUT: ['强制下线', '管理员结束了软件会话。已发送消息仍可结算回执。'],
 	PASSWORD_VIEW: ['查看密码', '管理员查看了该账号保存的密码。'],
+	WORK_SETTINGS_UPDATE: ['修改执行配置', '管理员保存了该账号的执行配置。'],
 	ATTEMPT_RESOLVE: ['核实发送结果', '管理员核实并更新了发送结果。'],
 	CODE_REDEEM: ['兑换授权码', '用户使用授权码延长了授权。'],
 	CODE_REVEAL: ['查看授权码', '用户查看了已兑换的授权码。'],
