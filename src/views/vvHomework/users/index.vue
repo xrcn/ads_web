@@ -115,6 +115,8 @@ const detail = ref<HomeworkUser>(), detailOpen = ref(false), detailError = ref('
 const detailLoaded = ref(false);
 const audits = ref<Audit[]>([]), auditTotal = ref(0), auditPage = ref(1);
 const auditEvents: Record<string, [string, string]> = {
+	VV_ADMIN_WORK_RESUME_REQUESTED: ['管理员请求恢复自动作业', '已向小助手请求继续原作业轮次。'],
+	VV_ADMIN_WORK_RESUME_RESULT: ['远程恢复自动作业结果', '远程恢复请求已处理，可查看当前作业状态。'],
 	VV_ADMIN_WORK_START_REQUESTED: ['管理员请求开启自动作业', '已向当前小助手下发开启自动作业指令。'],
 	VV_ADMIN_WORK_START_RESULT: ['远程开启自动作业结果', '小助手已回报开启自动作业结果。'],
 	REGISTER: ['首次登记', '该账号首次使用软件，已创建软件用户记录。'],

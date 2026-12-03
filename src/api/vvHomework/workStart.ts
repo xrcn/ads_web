@@ -11,7 +11,9 @@ export interface WorkStartView {
 	automaticEnabled?: boolean;
 	supportsStop?: boolean;
 	canStop?: boolean;
-	action?: "START" | "STOP";
+	action?: "START" | "STOP" | "RESUME";
+	canResume?: boolean;
+	resumeState?: string;
 	activity?: string;
 	cursor?: string;
 	state: string;
@@ -24,9 +26,9 @@ export interface WorkStartView {
 export const getWorkStart = (user: WorkStartUser, signal: AbortSignal, after = '') =>
 	request({ url: workStartPath, method: 'get', params: { ...user, after }, signal, __skipGlobalErrorMessage: true } as any) as unknown as Promise<{ data: WorkStartView }>;
 
-export const requestWorkStart = (user: WorkStartUser, sessionKey: string, signal: AbortSignal, stop = false) =>
+export const requestWorkStart = (user: WorkStartUser, sessionKey: string, signal: AbortSignal, stop = false, resume = false) =>
 	request({ url: stop ? '/api/v1/system/vvHomework/user/work-stop/request' : workStartPath + '/request', method: 'post', signal, __skipGlobalErrorMessage: true,
-		data: { userId: user.id, registrationId: user.registrationId, sessionKey } } as any) as unknown as Promise<{ data: WorkStartView }>;
+		data: { userId: user.id, registrationId: user.registrationId, sessionKey, ...(resume ? { resume: true } : {}) } } as any) as unknown as Promise<{ data: WorkStartView }>;
 
 export const workActivityLabels: Record<string, string> = {
 	FAILED_TEMPLATE: '请检查并启用自动作业文案', FAILED_QUOTA: '当前作业额度不足',
