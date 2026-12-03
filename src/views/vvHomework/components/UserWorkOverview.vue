@@ -28,7 +28,7 @@
 				</article>
 				<template v-if="templates.version">
 					<article v-for="template in templates.snapshot.templates" :key="`${templates.version}:${template.id}`" class="template-card">
-						<h3>{{ template.name }}</h3>
+						<h3>{{ template.name }} <el-tag size="small" type="success">已启用</el-tag></h3>
 						<TemplateContents :items="template.items" :user="user" :version="templates.version" :can-read-media="canReadMedia" />
 					</article>
 					<p v-if="!templates.snapshot.templates.length" class="muted">当前没有已启用的文案。</p>
