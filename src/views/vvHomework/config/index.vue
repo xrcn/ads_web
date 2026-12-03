@@ -1,7 +1,7 @@
 <template>
 	<el-card shadow="never" class="homework-config">
 		<template #header><strong>自动作业配置</strong><el-button class="reload" :loading="loading" @click="load">重新加载</el-button></template>
-		<el-alert title="仅用于首次登记的新用户，保存不会覆盖已有用户的授权和额度。" type="info" :closable="false" show-icon />
+		<el-alert title="仅用于首次登记的新用户，保存不会覆盖已有用户的授权和执行设置。" type="info" :closable="false" show-icon />
 		<div v-if="error" class="load-error" role="alert">{{ error }}<el-button text @click="load">重试</el-button></div>
 		<el-skeleton v-if="loading && !loaded" :rows="4" animated /><el-form v-if="loaded" v-loading="loading" :disabled="loading || saving" label-position="top" class="form">
 			<el-form-item label="允许新用户登记"><el-switch v-model="form.allowRegistration" /><span class="hint">关闭后已登记用户仍可登录。</span></el-form-item>
@@ -9,7 +9,6 @@
 			<el-form-item label="首次可用时长（小时）"><el-input-number v-model="form.durationHours" :min="form.autoGrant ? 1 : 0" :max="87600" :precision="0" /><span class="hint">自动授权开启时必须大于0，已有用户的到期时间不变。</span></el-form-item>
 			<el-form-item label="配置说明"><el-input v-model="form.description" type="textarea" :rows="3" maxlength="500" show-word-limit /></el-form-item>
 			<el-divider content-position="left">默认执行设置</el-divider>
-			<el-form-item label="默认每日成功触达上限（0 表示禁止发送）"><el-input-number v-model="form.dailyLimit" :min="0" :max="10000" :precision="0" /><span class="hint">按不同收件 VV ID 计数，自动作业与指定作业共用。</span></el-form-item>
 			<WorkSettingsForm v-if="form.defaultWorkSettings" v-model="form.defaultWorkSettings" :disabled="loading || saving" />
 			<el-form-item><el-button v-auth="'api/v1/system/vvHomework/config'" type="primary" :loading="saving" @click="save">保存默认执行设置</el-button></el-form-item>
 		</el-form>
@@ -33,7 +32,7 @@ async function load() {
 	finally { if (current === generation) loading.value = false; }
 }
 async function save() {
-	if (!Number.isInteger(form.dailyLimit) || !Number.isInteger(form.durationHours)) { ElMessage.warning('请完整填写时长和每日上限'); return; }
+	if (!Number.isInteger(form.durationHours)) { ElMessage.warning('请完整填写授权时长'); return; }
 	if (form.autoGrant && form.durationHours <= 0) { ElMessage.warning('自动授权时请填写正数小时'); return; }
 	saving.value = true;
 	try { await saveHomeworkConfig({ ...form }, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success('默认配置已保存，将用于后续新登记账号'); await load(); } }

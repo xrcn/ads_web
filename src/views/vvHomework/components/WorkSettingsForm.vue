@@ -4,7 +4,8 @@
 			<h4>{{ group.title }}</h4>
 			<div class="settings-grid">
 				<el-form-item v-for="field in group.fields" :key="field.key" :label="field.label">
-					<el-select v-if="field.options" :model-value="selection(field.key)" :empty-values="[null, undefined]" :value-on-clear="null"
+					<span v-if="field.key === 'dailyLimit'">由用户在小助手中设置</span>
+					<el-select v-else-if="field.options" :model-value="selection(field.key)" :empty-values="[null, undefined]" :value-on-clear="null"
 						:disabled="disabled" @update:model-value="update(field.key, $event)">
 						<el-option v-for="choice in field.options" :key="String(choice.value)" :value="choice.value" :label="choice.label" />
 					</el-select>
