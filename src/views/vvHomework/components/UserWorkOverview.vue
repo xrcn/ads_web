@@ -45,6 +45,8 @@ import { beijingTime } from '/@/api/vvHomework';
 import { getWorkStatus, getWorkTemplates, type WorkOverviewUser, type WorkStatusView, type WorkTemplateView } from '/@/api/vvHomework/workOverview';
 import TemplateContents from './UserTemplateContents.vue';
 
+import { workActivityLabels } from '/@/api/vvHomework/workStart';
+
 const props = defineProps<{ user: WorkOverviewUser }>();
 const permission = 'api/v1/system/vvHomework/user/';
 const canReadStatus = computed(() => auth(permission + 'work-status'));
@@ -54,16 +56,19 @@ const status = ref<WorkStatusView>(), templates = ref<WorkTemplateView>();
 const open = ref(false), statusError = ref(false), templateError = ref(false), templateBusy = ref(false);
 const statusText = computed(() => {
 	if (statusError.value) return '状态读取失败';
+	if (status.value?.activity && workActivityLabels[status.value.activity]) return workActivityLabels[status.value.activity];
 	switch (status.value?.state) {
 		case 'RUNNING': return status.value.mode === 'automatic' ? '自动作业开启中' : '指定作业开启中';
-		case 'PAUSED': return '已暂停';
-		case 'STOPPED': return '已停止';
-		case 'OFFLINE': return '离线';
-		case 'UNREPORTED': return '未上报';
+		case 'PAUSED': return status.value.automaticEnabled ? '开关已开启 · 作业已暂停' : '已暂停';
+		case 'STOPPED': return status.value.automaticEnabled ? '开关已开启 · 作业待恢复' : '已停止';
+		case 'OFFLINE': return status.value.automaticEnabled ? '开关已开启 · 客户端离线' : '离线';
+		case 'UNREPORTED': return status.value.automaticEnabled ? '开关已开启 · 等待客户端上报' : '未上报';
 		default: return '正在读取';
 	}
 });
 
+let disposed = false;
+let statusTimer: ReturnType<typeof setTimeout>;
 let statusRequest: AbortController | undefined;
 let templateRequest: AbortController | undefined;
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -73,7 +78,7 @@ async function loadStatus() {
 	const current = new AbortController();
 	statusRequest = current;
 	try {
-		const result = await getWorkStatus(props.user, current.signal);
+		const result = await getWorkStatus(props.user, current.signal, status.value?.cursor);
 		if (!current.signal.aborted) {
 			status.value = result.data;
 			statusError.value = false;
@@ -82,6 +87,7 @@ async function loadStatus() {
 		if (!current.signal.aborted) statusError.value = true;
 	} finally {
 		if (statusRequest === current) statusRequest = undefined;
+		if (!disposed) statusTimer = setTimeout(loadStatus, statusError.value || !status.value?.cursor ? 3000 : 0);
 	}
 }
 
@@ -122,12 +128,13 @@ function closeTemplateView() {
 onMounted(() => {
 	void loadStatus();
 	timer = setInterval(() => {
-		void loadStatus();
 		void loadTemplates();
 	}, 10000);
 });
 
 onBeforeUnmount(() => {
+	disposed = true;
+	clearTimeout(statusTimer);
 	clearInterval(timer);
 	statusRequest?.abort();
 	closeTemplateView();

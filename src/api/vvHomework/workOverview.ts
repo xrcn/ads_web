@@ -7,6 +7,9 @@ export interface WorkOverviewUser {
 }
 
 export interface WorkStatusView {
+	automaticEnabled?: boolean;
+	cursor?: string;
+	activity?: string;
 	state: 'RUNNING' | 'PAUSED' | 'STOPPED' | 'OFFLINE' | 'UNREPORTED';
 	mode?: 'automatic' | 'designated';
 	reportedAt?: string;
@@ -42,10 +45,10 @@ export interface WorkTemplateView {
 
 export const workOverviewPrefix = '/api/v1/system/vvHomework/user';
 
-const getOverview = <T>(path: string, user: WorkOverviewUser, signal: AbortSignal) =>
+const getOverview = <T>(path: string, user: WorkOverviewUser & { after?: string }, signal: AbortSignal) =>
 	request({ url: workOverviewPrefix + path, method: 'get', params: user, signal, __skipGlobalErrorMessage: true } as any) as unknown as Promise<{ data: T }>;
 
-export const getWorkStatus = (user: WorkOverviewUser, signal: AbortSignal) => getOverview<WorkStatusView>('/work-status', user, signal);
+export const getWorkStatus = (user: WorkOverviewUser, signal: AbortSignal, after = '') => getOverview<WorkStatusView>('/work-status', { ...user, after }, signal);
 export const getWorkTemplates = (user: WorkOverviewUser, signal: AbortSignal) => getOverview<WorkTemplateView>('/templates', user, signal);
 
 const mediaTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/bmp', 'audio/mpeg', 'audio/wav', 'audio/mp4', 'audio/aac', 'audio/amr']);
