@@ -45,7 +45,7 @@ import { beijingTime } from '/@/api/vvHomework';
 import { getWorkStatus, getWorkTemplates, type WorkOverviewUser, type WorkStatusView, type WorkTemplateView } from '/@/api/vvHomework/workOverview';
 import TemplateContents from './UserTemplateContents.vue';
 
-import { workActivityLabels } from '/@/api/vvHomework/workStart';
+import { currentWorkActivity } from '/@/api/vvHomework/workStart';
 
 const props = defineProps<{ user: WorkOverviewUser }>();
 const permission = 'api/v1/system/vvHomework/user/';
@@ -64,7 +64,8 @@ const libraryTemplates = computed(() => {
 const open = ref(false), statusError = ref(false), templateError = ref(false), templateBusy = ref(false);
 const statusText = computed(() => {
 	if (statusError.value) return '状态读取失败';
-	if (status.value?.activity && workActivityLabels[status.value.activity]) return workActivityLabels[status.value.activity];
+	const progress = currentWorkActivity(status.value?.activity);
+	if (progress) return progress;
 	switch (status.value?.state) {
 		case 'RUNNING': return status.value.mode === 'automatic' ? '自动作业开启中' : '指定作业开启中';
 		case 'PAUSED': return status.value.automaticEnabled ? '开关已开启 · 作业已暂停' : '已暂停';

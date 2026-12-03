@@ -1,4 +1,5 @@
 import request from '/@/utils/request';
+import type { AdminOperation } from './index';
 
 export interface UpdateRestartUser {
 	id: number;
@@ -6,6 +7,9 @@ export interface UpdateRestartUser {
 }
 
 export interface UpdateRestartView {
+	currentState?: string;
+	latestBuild?: number;
+	operation?: AdminOperation;
 	state: string;
 	reason?: string;
 	canRequest: boolean;

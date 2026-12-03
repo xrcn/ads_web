@@ -74,8 +74,11 @@
 		</el-descriptions>
 		<el-button v-if="detail" v-auth="'api/v1/system/vvHomework/user/logout'" class="section" type="warning" plain @click="forceLogout">强制软件下线</el-button>
 		<div v-if="detail" v-auth="'api/v1/system/vvHomework/user/reconnect'" class="section">
-			<el-button :disabled="!detailLoaded || !detail.vvReconnect?.canRequest" :loading="reconnectBusy" plain @click="requestVVReconnect">帮用户重连 VV</el-button>
-			<span class="muted" role="status">{{ vvReconnectStatusText(detail.vvReconnect) }}</span>
+			<el-button :disabled="!detailLoaded || reconnectReadFailed || !detail.vvReconnect?.canRequest" :loading="reconnectBusy" plain @click="requestVVReconnect">帮用户重连 VV</el-button>
+			<span class="muted" role="status">{{ reconnectReadFailed ? '当前 VV 连接状态读取失败，正在重试' : vvReconnectStatusText(detail.vvReconnect?.currentState) }}</span>
+			<span v-if="!reconnectReadFailed && detail.vvReconnect?.status === 'UNSUPPORTED'" class="muted">当前客户端尚未报告重连支持</span>
+			<span v-if="!reconnectReadFailed && detail.vvReconnect?.status === 'NOT_ALLOWED'" class="muted">当前授权不符合重连条件</span>
+			<RemoteOperation :operation="detail.vvReconnect?.operation" :message="vvReconnectOperationText(detail.vvReconnect?.operation)" />
 		</div>
 		<UserUpdateRestart v-if="detailOpen && detailLoaded && detail" :key="`update-restart:${detail.registrationId}`"
 			:user="{ id: detail.id, registrationId: detail.registrationId }" />
@@ -101,6 +104,7 @@
 
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, reactive, ref } from 'vue';
+import RemoteOperation from '../components/RemoteOperation.vue';
 import { ElMessage, type TableInstance } from 'element-plus';
 import UserUpdateRestart from '../components/UserUpdateRestart.vue';
 import UserWorkOverview from '../components/UserWorkOverview.vue';
@@ -180,23 +184,28 @@ function vvConnectionAuditDescription(detail: string) {
 	}
 }
 
-function vvReconnectStatusText(status?: VVReconnectStatus) {
-	if (!status) return '尚未取得重连状态';
-	switch (status.status) {
-		case 'AVAILABLE': return '可向当前小助手会话发出请求';
+function vvReconnectStatusText(state?: string) {
+	switch (state) {
 		case 'OFFLINE': return '小助手离线';
-		case 'UNSUPPORTED': return '当前小助手尚未报告重连支持';
-		case 'NOT_ALLOWED': return '当前授权不符合重连条件';
 		case 'VV_READY': return 'VV 已连接';
+		case 'DISCONNECTED': return 'VV 未连接';
+		default: return '尚未取得当前 VV 连接状态';
+	}
+}
+
+function vvReconnectOperationText(operation?: VVReconnectStatus['operation']) {
+	switch (operation?.state) {
 		case 'QUEUED': return '已提交，等待小助手接收';
 		case 'CLAIMED': return '小助手正在核对 VV 在线状态';
 		case 'EXPIRED': return '请求已超时，未取得客户端结果';
+		case 'UNCONFIRMED': return '原会话已结束，重连结果未确认';
 		case 'SUCCEEDED': return 'VV 重连成功';
 		case 'BLOCKED':
 		case 'FAILED': {
-			const reason = status.reason;
+			const reason = operation.reason;
 			return reason && Object.hasOwn(vvConnectionReasons, reason) ? vvConnectionReasons[reason] : '无法确认重连结果';
 		}
+		default: return '';
 	}
 }
 
@@ -272,6 +281,8 @@ const editError = ref(''), passwordError = ref('');
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 const reconnectBusy = ref(false);
+const reconnectReadFailed = ref(false);
+let reconnectReadGeneration = 0;
 async function load() { const generation = ++listGeneration; listController?.abort(); listController = new AbortController(); loading.value = true; listError.value = ''; try { const res = await listHomeworkUsers({ ...query }, listController.signal); if (generation === listGeneration && !lifetime.signal.aborted) { users.value = res.data.list ?? []; total.value = res.data.total; } } catch { if (generation === listGeneration && !lifetime.signal.aborted) listError.value = '用户加载失败，请检查权限或连接后重试。'; } finally { if (generation === listGeneration) loading.value = false; } }
 function search() { query.pageNum = 1; void load(); }
 function reset() {
@@ -291,7 +302,7 @@ async function saveEdit() { if (!editing.value) return; if (!Number.isInteger(ed
 async function toggle(u: HomeworkUser) { try { await setHomeworkStatus(u, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success(u.status ? '账号已停用' : '账号已启用'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) listError.value = homeworkError(problem); } }
 async function openDetail(u: HomeworkUser) { closeDetail(); detailOpen.value = true; detail.value = u; auditPage.value = 1; const generation = ++detailGeneration; detailController = new AbortController(); void loadAudit(); try { const res = await getHomeworkUser(u.id, detailController.signal); if (generation === detailGeneration && detailOpen.value) { detail.value = res.data; detailLoaded.value = true; scheduleVVReconnectRefresh(); } } catch { if (generation === detailGeneration && detailOpen.value) detailError.value = '详情加载失败，可关闭后重新打开。'; } }
 async function loadAudit() { if (!detail.value) return; const id = detail.value.id, generation = ++auditGeneration; auditController?.abort(); auditController = new AbortController(); auditLoading.value = true; auditError.value = ''; try { const res = await getHomeworkAudit(id, auditPage.value, auditController.signal); if (generation === auditGeneration && detail.value?.id === id) { audits.value = res.data.list; auditTotal.value = res.data.total; } } catch { if (generation === auditGeneration && detailOpen.value) auditError.value = '审计加载失败，可重新打开详情重试。'; } finally { if (generation === auditGeneration) auditLoading.value = false; } }
-function closeDetail() { ++detailGeneration; ++auditGeneration; detailController?.abort(); auditController?.abort(); clearTimeout(reconnectTimer); reconnectBusy.value = false; detailLoaded.value = false; detailError.value = ''; auditError.value = ''; audits.value = []; auditTotal.value = 0; clearPassword(); }
+function closeDetail() { ++detailGeneration; ++auditGeneration; detailController?.abort(); auditController?.abort(); clearTimeout(reconnectTimer); reconnectBusy.value = false; reconnectReadFailed.value = false; detailLoaded.value = false; detailError.value = ''; auditError.value = ''; audits.value = []; auditTotal.value = 0; clearPassword(); }
 
 function scheduleVVReconnectRefresh() {
 	clearTimeout(reconnectTimer);
@@ -299,23 +310,27 @@ function scheduleVVReconnectRefresh() {
 	if (!detailOpen.value || !status) return;
 	const waiting = status.status === 'QUEUED' || status.status === 'CLAIMED';
 	const untilExpiry = Date.parse(status.expiresAt || '') - Date.now();
-	if (waiting || !status.canRequest && untilExpiry > 0) {
-		reconnectTimer = setTimeout(() => void refreshVVReconnect(), waiting ? 2500 : untilExpiry + 250);
-	}
+	const delay = waiting ? 2500 : untilExpiry > 0 ? Math.min(untilExpiry + 250, 15000) : 15000;
+	reconnectTimer = setTimeout(() => void refreshVVReconnect(), delay);
 }
 
 async function refreshVVReconnect() {
 	const selected = detail.value;
 	const generation = detailGeneration;
 	if (!selected || !detailOpen.value) return;
+	const read = ++reconnectReadGeneration;
 	try {
 		const res = await getHomeworkUser(selected.id, detailController?.signal);
-		if (generation !== detailGeneration || !detailOpen.value) return;
+		if (generation !== detailGeneration || read !== reconnectReadGeneration || !detailOpen.value) return;
 		detail.value = res.data;
+		reconnectReadFailed.value = false;
 		if (selected.vvReconnect?.status !== res.data.vvReconnect?.status) void loadAudit();
 		scheduleVVReconnectRefresh();
 	} catch {
-		if (generation === detailGeneration && detailOpen.value) detailError.value = '重连状态读取失败，可关闭后重新打开详情核对。';
+		if (generation === detailGeneration && read === reconnectReadGeneration && detailOpen.value) {
+			reconnectReadFailed.value = true;
+			scheduleVVReconnectRefresh();
+		}
 	}
 }
 
@@ -323,7 +338,8 @@ async function requestVVReconnect() {
 	const selected = detail.value;
 	const generation = detailGeneration;
 	const status = selected?.vvReconnect;
-	if (!selected || !status?.canRequest || !status.sessionKey || reconnectBusy.value) return;
+	if (!selected || !status?.canRequest || !status.sessionKey || reconnectBusy.value || reconnectReadFailed.value) return;
+	++reconnectReadGeneration;
 	reconnectBusy.value = true;
 	detailError.value = '';
 	clearTimeout(reconnectTimer);

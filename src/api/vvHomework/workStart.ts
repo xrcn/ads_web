@@ -1,4 +1,5 @@
 import request from '/@/utils/request';
+import type { AdminOperation } from './index';
 
 export const workStartPath = '/api/v1/system/vvHomework/user/work-start';
 
@@ -8,6 +9,8 @@ export interface WorkStartUser {
 }
 
 export interface WorkStartView {
+	currentState?: string;
+	operation?: AdminOperation;
 	automaticEnabled?: boolean;
 	supportsStop?: boolean;
 	canStop?: boolean;
@@ -36,3 +39,8 @@ export const workActivityLabels: Record<string, string> = {
 	RESTORING: '正在恢复自动作业', STARTING: '正在开启自动作业', STOPPING: '正在停止自动作业', DRAINING: '已停止新派发，等待当前回执',
 	RESTART_PENDING: '已申请重新开启，等待上一条回执', START_FAILED: '开启失败，请查看小助手提示', STOP_FAILED: '停止失败，请核对作业状态',
 };
+
+export function currentWorkActivity(activity?: string): string {
+	return activity && ['RESTORING', 'STARTING', 'STOPPING', 'DRAINING', 'RESTART_PENDING'].includes(activity)
+		? workActivityLabels[activity] : '';
+}

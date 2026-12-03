@@ -6,14 +6,16 @@
 			:disabled="submitting || !!error || !status?.canStop" @click="submit(true)">{{ status?.state === 'OFFLINE' ? '关闭自动作业恢复' : '帮用户停止自动作业' }}</el-button>
 		<span role="status">{{ message }}</span>
 		<el-button v-if="error" text type="primary" @click="load">重试读取</el-button>
+		<RemoteOperation :operation="status?.operation" :message="operationMessage" />
 	</section>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ElMessageBox } from 'element-plus';
-import { getWorkStart, requestWorkStart, workStartPath, workActivityLabels, type WorkStartUser, type WorkStartView } from '/@/api/vvHomework/workStart';
+import { currentWorkActivity, getWorkStart, requestWorkStart, workStartPath, type WorkStartUser, type WorkStartView } from '/@/api/vvHomework/workStart';
 import { auth } from '/@/utils/authFunction';
+import RemoteOperation from './RemoteOperation.vue';
 
 const props = defineProps<{ user: WorkStartUser }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -21,7 +23,6 @@ const canView = computed(() => auth(workStartPath.slice(1)));
 const canRequest = computed(() => auth((workStartPath + '/request').slice(1)));
 const canStop = computed(() => auth('api/v1/system/vvHomework/user/work-stop/request'));
 const stopping = ref(false);
-const requested = ref(false);
 const status = ref<WorkStartView>();
 const resumeMode = computed(() => !!status.value?.resumeState || status.value?.state === 'PAUSED' ||
 	(status.value?.action === 'RESUME' && ['QUEUED', 'CLAIMED'].includes(status.value.state)));
@@ -33,7 +34,7 @@ let timer: ReturnType<typeof setTimeout>;
 let readRequest: AbortController | undefined;
 
 const states: Record<string, string> = {
-	AVAILABLE: '可以开启自动作业', OFFLINE: '小助手离线', UNSUPPORTED: '当前客户端未报告远程开启能力',
+	AVAILABLE: '自动作业未运行，可以开启', OFFLINE: '小助手离线', UNSUPPORTED: '当前客户端未报告远程开启能力',
 	NOT_READY: '小助手尚未满足作业启动条件', PAUSED: '客户端未报告远程恢复能力，可在 ADS 帮用户更新小助手',
 	RESUME_READY: '作业已暂停，可以继续原轮次', PAUSE_BUSY: '请等待当前作业或消息回执收尾',
 	PAUSE_NOT_READY: '当前连接或授权尚未就绪，作业保持暂停', DESIGNATED_PAUSED: '已暂停的是指定作业',
@@ -58,19 +59,22 @@ const reasons: Record<string, string> = {
 	START_REJECTED: '小助手执行检查未通过', RUN_CHANGED: '原自动作业轮次已变化', RECEIPT_CHECK: '后台授权或发送回执核对未完成，作业保持暂停',
 };
 const message = computed(() => {
-	if (requested.value) return stopping.value ? '正在请求停止…' : resumeMode.value ? '正在请求恢复…' : '正在请求开启…';
 	if (error.value) return error.value;
 	if (!status.value) return '正在读取作业开关状态';
-	if (status.value.automaticEnabled && status.value.state === 'OFFLINE') return '开关已开启 · 客户端离线';
-	const { state, action, activity, reason, resumeState } = status.value;
-	const detail = reasons[reason || ''];
-	if (action === 'RESUME' && state === 'FAILED') return detail ? `恢复失败 · ${detail}` : '恢复失败';
-	if (activity && workActivityLabels[activity]) return workActivityLabels[activity];
-	if (status.value.automaticEnabled && state === 'AVAILABLE') return '开关已开启 · 作业待恢复';
-	const label = action === 'RESUME' ? resumeStates[state] : action === 'STOP' ? stopStates[state] : '';
-	if (label) return label + (detail ? ` · ${detail}` : '');
-	if (resumeState && state !== 'STALE' && !['QUEUED', 'CLAIMED'].includes(state)) return states[resumeState] || '作业已暂停';
-	return (states[state] || '等待小助手上报') + (detail ? ` · ${detail}` : '');
+	const { currentState, automaticEnabled, activity } = status.value;
+	if (!currentState) return '尚未取得当前作业状态';
+	if (automaticEnabled && currentState === 'OFFLINE') return '开关已开启 · 客户端离线';
+	const label = automaticEnabled && currentState === 'AVAILABLE' ? '开关已开启 · 作业待恢复' : states[currentState] || '等待小助手上报';
+	const progress = currentState !== 'STALE' && currentWorkActivity(activity);
+	return progress ? label + ' · ' + progress : label;
+});
+const operationMessage = computed(() => {
+	const op = status.value?.operation;
+	if (!op) return '';
+	const actionLabels = op.action === 'RESUME' ? resumeStates : op.action === 'STOP' ? stopStates : states;
+	const label = actionLabels[op.state] || states[op.state] || '尚未确认操作结果';
+	const detail = reasons[op.reason || ''];
+	return detail ? label + ' · ' + detail : label;
 });
 
 function applyStatus(next: WorkStartView) {
@@ -120,7 +124,6 @@ async function submit(stop: boolean) {
 		});
 		if (lifetime.signal.aborted) return;
 		try {
-			requested.value = true;
 			const response = await requestWorkStart(props.user, current.sessionKey, lifetime.signal, stop, resume);
 			if (!lifetime.signal.aborted) {
 				applyStatus(response.data);
@@ -132,7 +135,6 @@ async function submit(stop: boolean) {
 	} catch {
 		// The administrator dismissed the confirmation.
 	} finally {
-		requested.value = false;
 		submitting.value = false;
 		void load();
 	}

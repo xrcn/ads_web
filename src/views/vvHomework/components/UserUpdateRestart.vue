@@ -1,16 +1,19 @@
 <template>
 	<section v-if="canView" class="update-restart">
-		<el-button v-if="canRequest" plain :loading="submitting" :disabled="!status?.canRequest || !status.sessionKey"
+		<el-button v-if="canRequest" plain :loading="submitting" :disabled="!!error || !status?.canRequest || !status.sessionKey"
 			@click="submit">帮用户更新并重启</el-button>
 		<span role="status">{{ message }}</span>
-		<span v-if="status?.targetBuild" class="muted">目标构建 {{ status.targetBuild }}</span>
+		<span v-if="status?.currentBuild && status.currentState !== 'OFFLINE'" class="muted">运行构建 {{ status.currentBuild }}</span>
+		<span v-if="status?.latestBuild" class="muted">目标构建 {{ status.latestBuild }}</span>
 		<el-button v-if="error" type="primary" text @click="load">重试读取</el-button>
+		<RemoteOperation :operation="status?.operation" :message="operationMessage" />
 	</section>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { auth } from '/@/utils/authFunction';
+import RemoteOperation from './RemoteOperation.vue';
 import { getUpdateRestart, requestUpdateRestart, updateRestartPath, type UpdateRestartUser, type UpdateRestartView } from '/@/api/vvHomework/updateRestart';
 
 const props = defineProps<{ user: UpdateRestartUser }>();
@@ -19,6 +22,7 @@ const canRequest = computed(() => auth((updateRestartPath + '/request').slice(1)
 const status = ref<UpdateRestartView>();
 const error = ref(''), submitting = ref(false);
 const states: Record<string, string> = {
+	BUILD_UNKNOWN: '构建信息尚未取得', AHEAD: '运行构建高于当前正式版',
 	OFFLINE: '小助手离线', UNSUPPORTED: '当前客户端还不支持远程更新', NO_UPDATE: '已是当前正式版',
 	AVAILABLE: '可以更新', QUEUED: '等待小助手接收', CLAIMED: '小助手已接收',
 	DOWNLOADING: '正在下载并校验', WAITING: '等待安全退出', RESTARTING: '正在重启',
@@ -35,8 +39,14 @@ const reasons: Record<string, string> = {
 const message = computed(() => {
 	if (error.value) return error.value;
 	if (!status.value) return '正在读取更新状态';
-	const detail = reasons[status.value.reason || ''];
-	return (states[status.value.state] || '等待更新回报') + (detail ? ` · ${detail}` : '');
+	const label = states[status.value.currentState || ''] || '尚未取得当前版本状态';
+	return status.value.state === 'UNSUPPORTED' ? label + ' · ' + states.UNSUPPORTED : label;
+});
+const operationMessage = computed(() => {
+	const op = status.value?.operation;
+	if (!op) return '';
+	const detail = reasons[op.reason || ''];
+	return (states[op.state] || '等待更新回报') + (detail ? ` · ${detail}` : '');
 });
 let active: AbortController | undefined;
 let interval: ReturnType<typeof setInterval> | undefined;
@@ -60,7 +70,7 @@ async function load() {
 
 async function submit() {
 	const current = status.value;
-	if (!canRequest.value || !current?.canRequest || !current.sessionKey || submitting.value) return;
+	if (error.value || !canRequest.value || !current?.canRequest || !current.sessionKey || submitting.value) return;
 	active?.abort();
 	const request = new AbortController();
 	active = request;

@@ -3,7 +3,19 @@ import type { WorkSettings, WorkSettingsView } from './workSettings';
 
 export interface HomeworkConfig { allowRegistration: boolean; autoGrant: boolean; durationHours: number; dailyLimit: number; revision: number; description: string; defaultWorkSettings?: WorkSettings }
 export interface Usage { day: string; confirmed: number; reserved: number; remaining: number }
+export interface AdminOperation {
+	state: string;
+	action?: string;
+	reason?: string;
+	inProgress?: boolean;
+	build?: number;
+	updatedAt?: string;
+	requestedAt?: string;
+}
+
 export interface VVReconnectStatus {
+	currentState?: string;
+	operation?: AdminOperation;
 	sessionKey?: string; requestId?: string; expiresAt?: string; reason?: string; actorId?: number; canRequest: boolean;
 	status: 'AVAILABLE' | 'OFFLINE' | 'UNSUPPORTED' | 'NOT_ALLOWED' | 'VV_READY' |
 		'QUEUED' | 'CLAIMED' | 'EXPIRED' | 'BLOCKED' | 'FAILED' | 'SUCCEEDED';
