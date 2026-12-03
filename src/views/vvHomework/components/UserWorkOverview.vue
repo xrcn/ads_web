@@ -5,10 +5,10 @@
 			<el-tag :type="status?.state === 'RUNNING' && !statusError ? 'success' : 'info'">{{ statusText }}</el-tag>
 			<span v-if="status?.reportedAt" class="muted">最后上报 {{ beijingTime(status.reportedAt) }}</span>
 		</div>
-		<el-button v-if="canReadTemplates" plain @click="openTemplateView">启用文案</el-button>
+		<el-button v-if="canReadTemplates" plain @click="openTemplateView">文案库</el-button>
 	</section>
 
-	<el-dialog v-model="open" title="启用文案" width="min(680px, calc(100vw - 32px))" append-to-body destroy-on-close @close="closeTemplateView">
+	<el-dialog v-model="open" title="文案库" width="min(680px, calc(100vw - 32px))" append-to-body destroy-on-close @close="closeTemplateView">
 		<div v-loading="templateBusy && !templates" class="template-view">
 			<el-alert v-if="templateError" title="文案读取失败" type="error" :closable="false">
 				<el-button text type="primary" @click="loadTemplates">重试</el-button>
@@ -27,11 +27,11 @@
 					<TemplateContents :items="templates.snapshot.designated.items" :user="user" :version="templates.version" :can-read-media="canReadMedia" />
 				</article>
 				<template v-if="templates.version">
-					<article v-for="template in templates.snapshot.templates" :key="`${templates.version}:${template.id}`" class="template-card">
-						<h3>{{ template.name }} <el-tag size="small" type="success">已启用</el-tag></h3>
+					<article v-for="{ template, enabled } in libraryTemplates" :key="`${templates.version}:${template.id}`" class="template-card">
+						<h3>{{ template.name }} <el-tag size="small" :type="enabled ? 'success' : 'info'">{{ enabled ? '已启用' : '已停用' }}</el-tag></h3>
 						<TemplateContents :items="template.items" :user="user" :version="templates.version" :can-read-media="canReadMedia" />
 					</article>
-					<p v-if="!templates.snapshot.templates.length" class="muted">当前没有已启用的文案。</p>
+					<p v-if="!libraryTemplates.length" class="muted">文案库暂无模板。</p>
 				</template>
 			</template>
 		</div>
@@ -53,6 +53,14 @@ const canReadStatus = computed(() => auth(permission + 'work-status'));
 const canReadTemplates = computed(() => auth(permission + 'templates'));
 const canReadMedia = computed(() => auth(permission + 'template-media'));
 const status = ref<WorkStatusView>(), templates = ref<WorkTemplateView>();
+const libraryTemplates = computed(() => {
+	const snapshot = templates.value?.snapshot;
+	if (!snapshot) return [];
+	return [
+		...snapshot.templates.map(template => ({ template, enabled: true })),
+		...(snapshot.disabledTemplates ?? []).map(template => ({ template, enabled: false })),
+	];
+});
 const open = ref(false), statusError = ref(false), templateError = ref(false), templateBusy = ref(false);
 const statusText = computed(() => {
 	if (statusError.value) return '状态读取失败';

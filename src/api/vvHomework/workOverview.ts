@@ -40,7 +40,7 @@ export interface WorkTemplateView {
 	state: 'UNREPORTED' | 'SYNCING' | 'SYNCED';
 	version?: string;
 	syncedAt?: string;
-	snapshot: { templates: WorkTemplate[]; designated?: WorkTemplate };
+	snapshot: { templates: WorkTemplate[]; disabledTemplates?: WorkTemplate[]; designated?: WorkTemplate };
 }
 
 export const workOverviewPrefix = '/api/v1/system/vvHomework/user';
