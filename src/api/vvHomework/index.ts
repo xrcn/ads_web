@@ -1,7 +1,7 @@
 import request from '/@/utils/request';
 import type { WorkSettings, WorkSettingsView } from './workSettings';
 
-export interface HomeworkConfig { allowRegistration: boolean; autoGrant: boolean; durationHours: number; dailyLimit: number; revision: number; description: string; defaultWorkSettings?: WorkSettings }
+export interface HomeworkConfig { offlineGraceMinutes: number; allowRegistration: boolean; autoGrant: boolean; durationHours: number; dailyLimit: number; revision: number; description: string; defaultWorkSettings?: WorkSettings }
 export interface Usage { day: string; confirmed: number; reserved: number; remaining: number }
 export interface AdminOperation {
 	state: string;
