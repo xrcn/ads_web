@@ -7,6 +7,10 @@ export interface UpdateRestartUser {
 }
 
 export interface UpdateRestartView {
+	blocker?: {
+		kind: 'LOCK' | 'ENGINE' | 'SHELL' | 'ENGINE_ACCESS' | 'SHELL_ACCESS' | 'ENGINE_EXIT';
+		pid?: number;
+	};
 	currentState?: string;
 	latestBuild?: number;
 	operation?: AdminOperation;

@@ -29,4 +29,16 @@ assert.deepEqual(update({ currentState: 'AVAILABLE', state: 'AVAILABLE', operati
 assert.deepEqual(update({ currentState: 'OFFLINE', state: 'RESTARTING', operation: { state: 'RESTARTING', inProgress: true } }),
 	['小助手离线', '正在重启']);
 assert.deepEqual(update({ state: 'UPDATED' }), ['尚未取得当前版本状态', '']);
-console.log('PASS 6 work and update current-state and operation display cases');
+const waiting = { currentState:'AVAILABLE', state:'WAITING', operation:{state:'WAITING',reason:'WINDOWS',inProgress:true} };
+const blocked = (kind,pid) => update({...waiting,blocker:{kind,pid}});
+assert.equal(blocked('SHELL',123)[0],'更新进行中');
+assert.match(blocked('SHELL',123)[1],/VVHomework\.exe.*PID 123/);
+assert.match(blocked('ENGINE',987)[1],/vv-homework-engine\.exe.*PID 987/);
+assert.match(blocked('LOCK')[1],/更新锁/);
+assert.match(blocked('ENGINE_ACCESS',44)[1],/PID 44.*无法核实/);
+assert.match(blocked('ENGINE_EXIT',78)[1],/PID 78.*退出/);
+assert.match(update(waiting)[1],/等待同一安装的其他窗口退出/);
+assert.doesNotMatch(blocked('SHELL',0)[1],/PID/);
+assert.doesNotMatch(blocked('BAD',89)[1],/PID/);
+assert.doesNotMatch(update({...waiting,operation:{state:'EXPIRED'},blocker:{kind:'ENGINE',pid:77}})[1],/PID/);
+console.log('PASS work, update and window blocker display cases');

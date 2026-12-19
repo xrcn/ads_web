@@ -39,13 +39,30 @@ const reasons: Record<string, string> = {
 const message = computed(() => {
 	if (error.value) return error.value;
 	if (!status.value) return '正在读取更新状态';
+	if (status.value.currentState === 'AVAILABLE' && status.value.operation?.inProgress) return '更新进行中';
 	const label = states[status.value.currentState || ''] || '尚未取得当前版本状态';
 	return status.value.state === 'UNSUPPORTED' ? label + ' · ' + states.UNSUPPORTED : label;
 });
+function windowBlockerText(blocker: UpdateRestartView['blocker']): string {
+	if (!blocker) return reasons.WINDOWS;
+	const { kind, pid } = blocker;
+	if (kind === 'LOCK') return '安装目录的更新锁已被占用，正在等待释放';
+	if (!pid || !Number.isInteger(pid) || pid < 1 || pid > 4294967295) return reasons.WINDOWS;
+	switch (kind) {
+		case 'SHELL': return `主窗口 VVHomework.exe（PID ${pid}）仍在运行，请核对该窗口`;
+		case 'ENGINE': return `后台引擎 vv-homework-engine.exe（PID ${pid}）仍在运行，等待安全退出`;
+		case 'ENGINE_EXIT': return `后台引擎（PID ${pid}）正在退出，稍后自动重试`;
+		case 'SHELL_ACCESS':
+		case 'ENGINE_ACCESS': return `${kind === 'SHELL_ACCESS' ? '主窗口' : '后台引擎'}（PID ${pid}）无法核实进程身份，已保留`;
+		default: return reasons.WINDOWS;
+	}
+}
+
 const operationMessage = computed(() => {
 	const op = status.value?.operation;
 	if (!op) return '';
-	const detail = reasons[op.reason || ''];
+	const detail = op.inProgress && op.state === 'WAITING' && op.reason === 'WINDOWS'
+		? windowBlockerText(status.value?.blocker) : reasons[op.reason || ''];
 	return (states[op.state] || '等待更新回报') + (detail ? ` · ${detail}` : '');
 });
 let active: AbortController | undefined;
@@ -62,7 +79,10 @@ async function load() {
 			error.value = '';
 		}
 	} catch {
-		if (!request.signal.aborted) error.value = '更新状态读取失败';
+		if (!request.signal.aborted) {
+			status.value = undefined;
+			error.value = '更新状态读取失败';
+		}
 	} finally {
 		if (active === request) active = undefined;
 	}
@@ -82,7 +102,10 @@ async function submit() {
 			error.value = '';
 		}
 	} catch {
-		if (!request.signal.aborted) error.value = '更新请求未完成，请刷新状态后重试';
+		if (!request.signal.aborted) {
+			status.value = undefined;
+			error.value = '更新请求未完成，请刷新状态后重试';
+		}
 	} finally {
 		if (active === request) active = undefined;
 		submitting.value = false;
