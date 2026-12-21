@@ -30,7 +30,28 @@ export interface CollectionStatus {
 	running: boolean;
 	until?: number;
 }
+export interface GuardRecovery {
+ status: 'waiting'|'blocked'|'ready'|'isolated'|'limited';
+ reason: string;
+ source?: string;
+ scanned: number;
+ verified: number;
+ isolated: number;
+ localPending: number;
+ groupPending: number;
+ groupResolved: number;
+ groupConfirmed: number;
+ groupNotSent: number;
+ groupIsolated: number;
+ groupReason?: string;
+}
+export interface LoginTiming {
+ recovery?: GuardRecovery;
+	receivedAt: string;
+	steps: [number,number][];
+}
 export interface HomeworkUser {
+	loginTiming?: LoginTiming;
 	collection?: CollectionStatus;
 	update?: { required: boolean; minimumBuild: number; effectiveAt: number; reason: string };
 	id: number; registrationId: string; sex: number | null; vvAccount: string; nickname: string; avatarUrl: string; virtualRoleSex: number | null; profileSource: string;

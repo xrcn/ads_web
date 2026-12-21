@@ -76,6 +76,7 @@
 			<el-descriptions-item label="离线时间">{{ beijingTime(detail.offlineAt) }}</el-descriptions-item><el-descriptions-item label="离线原因">{{ detail.offlineReason || '—' }}</el-descriptions-item>
 			<el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>
 		</el-descriptions>
+		<LoginStages v-if="detailOpen && detailLoaded && detail" :key="detail.id + ':' + detail.registrationId" :timing="detail.loginTiming" />
 		<el-button v-if="detail" v-auth="'api/v1/system/vvHomework/user/logout'" class="section" type="warning" plain @click="forceLogout">强制软件下线</el-button>
 		<div v-if="detail" v-auth="'api/v1/system/vvHomework/user/reconnect'" class="section">
 			<el-button :disabled="!detailLoaded || reconnectReadFailed || !detail.vvReconnect?.canRequest" :loading="reconnectBusy" plain @click="requestVVReconnect">帮用户重连 VV</el-button>
@@ -118,6 +119,7 @@ import UserUpdateRestart from '../components/UserUpdateRestart.vue';
 import UserWorkOverview from '../components/UserWorkOverview.vue';
 import UserRemoteWorkStart from '../components/UserRemoteWorkStart.vue';
 import UserCollection from '../components/UserCollection.vue';
+import LoginStages from '../components/LoginStages.vue';
 import UserWorkSettings from '../components/UserWorkSettings.vue';
 import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus, type CollectionStatus } from '/@/api/vvHomework';
 defineOptions({ name: 'vvHomeworkUsers' });
