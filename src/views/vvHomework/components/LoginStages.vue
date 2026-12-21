@@ -39,7 +39,7 @@ const states: Record<string,string> = { waiting:'正在自动核对',blocked:'�
 const reasons: Record<string,string> = {
  none:'已完成',history:'正在读取本机联系保护',storage:'本机账本不可安全写入',manual:'人工回执水位存在缺口',peer:'个别收件人记录损坏或缺失',
  identity:'会话或授权待恢复',im:'IM 历史读取未完成',server:'服务器保护记录暂不可用',permit:'原许可核对未完成',
- incomplete:'可核实的联系证据不足',sync:'历史回执同步未完成',contact:'等待 IM 联系保护和服务器确认',migration:'旧库迁移保护不完整',
+ empty_im:'腾讯 IM 暂无可核实历史',no_marker:'未找到可核实的作业标记',no_receipt:'旧逐人回执与 IM 无可核实交集',incomplete:'可核实的联系证据不足',sync:'历史回执同步未完成',contact:'等待 IM 联系保护和服务器确认',migration:'旧库迁移保护不完整',
  held:'原库异常，已进入受保护工作区',group:'正在核对整组回执',registration:'人工回执与当前登记身份或原记录不一致'
 };
 const groupReasons: Record<string,string> = { unproven:'查无派发，但缺少未提交 IM 的完整证明，继续隔离',confirmed:'已核实整组成功',waiting:'等待原运行和会话校验',unknown:'结果未确认，保留检查点并自动复核',offline:'暂时无法连接，稍后自动复核',conflict:'凭证不匹配或检查点不可用',not_sent:'已确认未进入 IM',resolved:'已按原派发完成核对',storage:'保留检查点失败，暂停相关操作' };

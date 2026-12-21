@@ -79,6 +79,7 @@
 			<el-descriptions-item label="离线时间">{{ beijingTime(detail.offlineAt) }}</el-descriptions-item><el-descriptions-item label="离线原因">{{ detail.offlineReason || '—' }}</el-descriptions-item>
 			<el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>
 		</el-descriptions>
+		<AutoRunCheck v-if="detailOpen && detailLoaded && detail" :key="detail.id + ':' + detail.registrationId + ':run'" :user="detail" />
 		<LoginStages v-if="detailOpen && detailLoaded && detail" :key="detail.id + ':' + detail.registrationId" :timing="detail.loginTiming" />
 		<el-button v-if="detail" v-auth="'api/v1/system/vvHomework/user/logout'" class="section" type="warning" plain @click="forceLogout">强制软件下线</el-button>
 		<div v-if="detail" v-auth="'api/v1/system/vvHomework/user/reconnect'" class="section">
@@ -129,6 +130,7 @@ import UserUpdateRestart from '../components/UserUpdateRestart.vue';
 import UserWorkOverview from '../components/UserWorkOverview.vue';
 import UserRemoteWorkStart from '../components/UserRemoteWorkStart.vue';
 import UserCollection from '../components/UserCollection.vue';
+import AutoRunCheck from '../components/AutoRunCheck.vue';
 import LoginStages from '../components/LoginStages.vue';
 import UserWorkSettings from '../components/UserWorkSettings.vue';
 import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus, type CollectionStatus } from '/@/api/vvHomework';
@@ -322,7 +324,7 @@ function handleSortChange({ prop, order }: { prop?: string; order: 'ascending' |
 function openEdit(u: HomeworkUser) { editError.value = ''; editing.value = u; Object.assign(edit, { dailyLimit: u.dailyLimit, status: u.status, remark: u.remark }); editDate.value = u.expiresAt ? beijingTime(u.expiresAt) : ''; editOpen.value = true; }
 async function saveEdit() { if (!editing.value) return; const date = editDate.value ? new Date(editDate.value.replace(' ', 'T') + '+08:00') : null; if (date && Number.isNaN(date.getTime())) { ElMessage.warning('请填写有效的北京时间'); return; } const expiresAt = date ? date.toISOString() : null; saving.value = true; editError.value = ''; try { await saveHomeworkAuthorization({ registrationId:editing.value.registrationId,id: editing.value.id, revision: editing.value.revision, expiresAt, ...edit }, lifetime.signal); if (!lifetime.signal.aborted) { editOpen.value = false; ElMessage.success('授权已保存'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) editError.value = homeworkError(problem); } finally { saving.value = false; } }
 async function toggle(u: HomeworkUser) { try { await setHomeworkStatus(u, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success(u.status ? '账号已停用' : '账号已启用'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) listError.value = homeworkError(problem); } }
-async function openDetail(u: HomeworkUser) { closeDetail(); detailOpen.value = true; detail.value = u; auditPage.value = 1; const generation = ++detailGeneration; detailController = new AbortController(); void loadAudit(); try { const res = await getHomeworkUser(u.id, detailController.signal); if (generation === detailGeneration && detailOpen.value) { detail.value = res.data; detailLoaded.value = true; scheduleVVReconnectRefresh(); } } catch { if (generation === detailGeneration && detailOpen.value) detailError.value = '详情加载失败，可关闭后重新打开。'; } }
+async function openDetail(u: HomeworkUser) { closeDetail(); detailOpen.value = true; detail.value = u; auditPage.value = 1; const generation = ++detailGeneration; detailController = new AbortController(); void loadAudit(); try { const res = await getHomeworkUser(u.id, detailController.signal); if (generation === detailGeneration && detailOpen.value) { if (res.data.id !== u.id || res.data.registrationId !== u.registrationId) throw new Error('登记身份已变化'); detail.value = res.data; detailLoaded.value = true; scheduleVVReconnectRefresh(); } } catch { if (generation === detailGeneration && detailOpen.value) detailError.value = '详情加载失败，可关闭后重新打开。'; } }
 async function loadAudit() { if (!detail.value) return; const id = detail.value.id, generation = ++auditGeneration; auditController?.abort(); auditController = new AbortController(); auditLoading.value = true; auditError.value = ''; try { const res = await getHomeworkAudit(id, auditPage.value, auditController.signal); if (generation === auditGeneration && detail.value?.id === id) { audits.value = res.data.list; auditTotal.value = res.data.total; } } catch { if (generation === auditGeneration && detailOpen.value) auditError.value = '审计加载失败，可重新打开详情重试。'; } finally { if (generation === auditGeneration) auditLoading.value = false; } }
 function closeDetail() { ++detailGeneration; ++auditGeneration; detailController?.abort(); auditController?.abort(); clearTimeout(reconnectTimer); reconnectBusy.value = false; reconnectReadFailed.value = false; detailLoaded.value = false; detailError.value = ''; auditError.value = ''; audits.value = []; auditTotal.value = 0; clearPassword(); }
 
@@ -342,9 +344,9 @@ function collectionUpdated(id: number, registration: string, setting: Collection
 function scheduleVVReconnectRefresh() {
 	clearTimeout(reconnectTimer);
 	const status = detail.value?.vvReconnect;
-	if (!detailOpen.value || !status) return;
-	const waiting = status.status === 'QUEUED' || status.status === 'CLAIMED';
-	const untilExpiry = Date.parse(status.expiresAt || '') - Date.now();
+	if (!detailOpen.value || !detailLoaded.value) return;
+	const waiting = status?.status === 'QUEUED' || status?.status === 'CLAIMED';
+	const untilExpiry = Date.parse(status?.expiresAt || '') - Date.now();
 	const delay = waiting ? 2500 : untilExpiry > 0 ? Math.min(untilExpiry + 250, 15000) : 15000;
 	reconnectTimer = setTimeout(() => void refreshVVReconnect(), delay);
 }
@@ -357,6 +359,7 @@ async function refreshVVReconnect() {
 	try {
 		const res = await getHomeworkUser(selected.id, detailController?.signal);
 		if (generation !== detailGeneration || read !== reconnectReadGeneration || !detailOpen.value) return;
+		if (selected.id !== res.data.id || selected.registrationId !== res.data.registrationId) throw new Error('登记身份已变化');
 		detail.value = res.data;
 		reconnectReadFailed.value = false;
 		if (selected.vvReconnect?.status !== res.data.vvReconnect?.status) void loadAudit();

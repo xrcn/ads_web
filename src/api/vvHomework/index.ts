@@ -45,7 +45,21 @@ export interface GuardRecovery {
  groupIsolated: number;
  groupReason?: string;
 }
+export interface AutoRunCheck {
+ seq: number;
+ phase: 'ready'|'waiting'|'blocked'|'paused'|'confirm'|'running'|'finished'|'stopped';
+ reason?: string;
+ failedAt?: number; lastFailure?: string; retryAt?: number;
+ ads: boolean; vv: boolean; im: boolean;
+ verified: boolean; incremental: boolean;
+ sharing?: string; collection?: 'on'|'off';
+ today: number; limit: number;
+ total: number; filtered: number; directoryAt?: number;
+ eligible: number; reviewedAt?: number; exclusion?: string;
+}
 export interface LoginTiming {
+ runCheck?: AutoRunCheck;
+ checkedAt?: number;
  recovery?: GuardRecovery;
 	receivedAt: string;
 	steps: [number,number][];
