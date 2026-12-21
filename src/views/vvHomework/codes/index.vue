@@ -33,6 +33,7 @@
     <el-button native-type="submit">查询</el-button>
     <el-button :type="query.status === 'UNUSED' && query.dispatch === 'SENT' ? 'primary' : 'default'" plain @click="showIssuedUnused">已发未兑换</el-button>
    </el-form>
+   <el-alert v-if="listError" :title="listError" type="error" show-icon @close="listError = ''" />
    <div class="code-actions">
     <el-button type="primary" :disabled="busy || loading || !selected.length" @click="copySelected">复制选中（{{ selected.length }}）</el-button>
     <el-button v-if="canDispatch" :disabled="busy || loading || !issuableSelection.length" @click="markIssued">标记已发（{{ issuableSelection.length }}）</el-button>
@@ -97,6 +98,7 @@ const canDispatch = auth('api/v1/system/vvHomework/codes/dispatch');
 const lifetime = new AbortController();
 let listRequest: AbortController | undefined;
 const error = ref('');
+const listError = ref('');
 const busy = ref(false);
 const loading = ref(false);
 const form = reactive({kind:'A',count:1,deadline:''});
@@ -120,6 +122,7 @@ async function load(preserveSelection = false) {
  selected.value = [];
  const request = new AbortController();
  listRequest = request;
+ listError.value = '';
  loading.value = true;
  try {
   const {code, ...params} = {...query};
@@ -135,7 +138,10 @@ async function load(preserveSelection = false) {
    }
   }
  } catch (problem) {
-  if (!request.signal.aborted) error.value = problem instanceof TypeError ? '请输入完整授权码，并使用 HTTPS 页面查询' : homeworkError(problem);
+  if (request.signal.aborted) return;
+  rows.value = [];
+  total.value = 0;
+  listError.value = problem instanceof TypeError ? '请输入完整授权码，并使用 HTTPS 页面查询' : homeworkError(problem);
  } finally {
   if (!request.signal.aborted) loading.value = false;
  }
