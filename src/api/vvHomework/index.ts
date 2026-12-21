@@ -47,7 +47,7 @@ export interface UserQuery { keyword: string; status: string; online: string; au
 const prefix = '/api/v1/system/vvHomework';
 const get = <T>(path: string, params: object, signal?: AbortSignal) => request({ url: prefix + path, method: 'get', params, signal, __skipGlobalErrorMessage: true } as any) as unknown as Promise<Response<T>>;
 const write = <T>(path: string, method: 'put' | 'post', data: object, signal?: AbortSignal) => request({ url: prefix + path, method, data, signal, __skipGlobalErrorMessage: true } as any) as unknown as Promise<Response<T>>;
-export const changeCollection = (user: HomeworkUser, mode: CollectionMode, signal: AbortSignal) =>
+export const changeCollection = (user: HomeworkUser, mode: 'on' | 'off', signal: AbortSignal) =>
 	write<CollectionStatus>('/user/collection', 'put', { userId: user.id, registrationId: user.registrationId, revision: user.collection?.revision, mode }, signal);
 export const getHomeworkConfig = (signal?: AbortSignal) => get<HomeworkConfig>('/config', {}, signal);
 export const saveHomeworkConfig = (data: HomeworkConfig, signal?: AbortSignal) => write('/config', 'put', data, signal);

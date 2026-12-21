@@ -29,9 +29,9 @@
 			<el-table-column prop="expiresAt" label="到期时间（北京）" sortable="custom" min-width="185"><template #default="{ row }">{{ beijingTime(row.expiresAt) }}</template></el-table-column>
 			<el-table-column prop="confirmed" label="今日成功人数" sortable="custom" width="140"><template #default="{ row }">{{ row.usage.confirmed }}</template></el-table-column>
 			<el-table-column prop="softwareOnline" label="软件 / VV" sortable="custom" width="150"><template #default="{ row }"><el-tag :type="row.softwareOnline ? 'success' : 'info'">{{ row.softwareOnline ? '在线' : '离线' }}</el-tag><div class="muted">VV {{ row.vvReady ? '已连接' : '未连接' }}</div></template></el-table-column>
-			<el-table-column v-if="users.some(user => user.collection)" label="PC 采集策略 / 实际状态" min-width="205">
+			<el-table-column v-if="users.some(user => user.collection)" label="采集开关" width="100">
 				<template #default="{ row }">
-					<UserCollection v-if="row.collection" :key="row.registrationId" :user="row" @updated="load" />
+					<span v-if="row.collection">{{ row.collection.mode === 'on' ? '已开启' : '已关闭' }}</span>
 					<span v-else>暂无数据</span>
 				</template>
 			</el-table-column>
@@ -90,8 +90,12 @@
 			:user="{ id: detail.id, registrationId: detail.registrationId }" />
 		<UserRemoteWorkStart v-if="detailOpen && detailLoaded && detail" :key="`work-start:${detail.registrationId}`"
 			:user="{ id: detail.id, registrationId: detail.registrationId }" @changed="loadAudit" />
-		<UserWorkSettings v-if="detailOpen && detailLoaded && detail" :key="detail.registrationId" v-auth="'api/v1/system/vvHomework/user/work-settings'"
-			:user-id="detail.id" :registration-id="detail.registrationId" />
+		<div v-if="detailOpen && detailLoaded && detail" class="detail-actions">
+			<UserWorkSettings :key="detail.registrationId" v-auth="'api/v1/system/vvHomework/user/work-settings'"
+				:user-id="detail.id" :registration-id="detail.registrationId" />
+			<UserCollection :key="`collection:${detail.id}:${detail.registrationId}`" :user="detail"
+				@updated="collectionUpdated" @refresh="refreshVVReconnect" />
+		</div>
 		<h3 class="section">审计记录</h3><el-alert v-if="auditError" :title="auditError" type="error" :closable="false" />
 		<el-table v-loading="auditLoading" :data="audits" border :empty-text="auditError ? '操作记录加载失败' : '暂无操作记录'">
 			<el-table-column label="时间（北京）" min-width="165"><template #default="{ row }">{{ beijingTime(row.at) }}</template></el-table-column>
@@ -115,7 +119,7 @@ import UserWorkOverview from '../components/UserWorkOverview.vue';
 import UserRemoteWorkStart from '../components/UserRemoteWorkStart.vue';
 import UserCollection from '../components/UserCollection.vue';
 import UserWorkSettings from '../components/UserWorkSettings.vue';
-import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus } from '/@/api/vvHomework';
+import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus, type CollectionStatus } from '/@/api/vvHomework';
 defineOptions({ name: 'vvHomeworkUsers' });
 const usersTable = ref<TableInstance>();
 const query = reactive<UserQuery>({ keyword: '', status: '', online: '', authorization: '', pageNum: 1, pageSize: 20 });
@@ -310,6 +314,19 @@ async function openDetail(u: HomeworkUser) { closeDetail(); detailOpen.value = t
 async function loadAudit() { if (!detail.value) return; const id = detail.value.id, generation = ++auditGeneration; auditController?.abort(); auditController = new AbortController(); auditLoading.value = true; auditError.value = ''; try { const res = await getHomeworkAudit(id, auditPage.value, auditController.signal); if (generation === auditGeneration && detail.value?.id === id) { audits.value = res.data.list; auditTotal.value = res.data.total; } } catch { if (generation === auditGeneration && detailOpen.value) auditError.value = '审计加载失败，可重新打开详情重试。'; } finally { if (generation === auditGeneration) auditLoading.value = false; } }
 function closeDetail() { ++detailGeneration; ++auditGeneration; detailController?.abort(); auditController?.abort(); clearTimeout(reconnectTimer); reconnectBusy.value = false; reconnectReadFailed.value = false; detailLoaded.value = false; detailError.value = ''; auditError.value = ''; audits.value = []; auditTotal.value = 0; clearPassword(); }
 
+function collectionUpdated(id: number, registration: string, setting: CollectionStatus) {
+	const selected = detail.value;
+	if (!detailOpen.value || !selected || selected.id !== id || selected.registrationId !== registration) return;
+	if ((selected.collection?.revision ?? 0) > setting.revision) return;
+	++reconnectReadGeneration;
+	detail.value = { ...selected, collection: setting };
+	const row = users.value.find(user => user.id === id && user.registrationId === registration);
+	if (row) row.collection = setting;
+	auditPage.value = 1;
+	void loadAudit();
+	scheduleVVReconnectRefresh();
+}
+
 function scheduleVVReconnectRefresh() {
 	clearTimeout(reconnectTimer);
 	const status = detail.value?.vvReconnect;
@@ -352,7 +369,8 @@ async function requestVVReconnect() {
 	try {
 		const res = await requestHomeworkVVReconnect(selected, status.sessionKey, detailController?.signal);
 		if (generation !== detailGeneration || !detailOpen.value) return;
-		detail.value = { ...selected, vvReconnect: res.data };
+		if (!detail.value || detail.value.registrationId !== selected.registrationId) return;
+		detail.value = { ...detail.value, vvReconnect: res.data };
 		auditPage.value = 1;
 		void loadAudit();
 		scheduleVVReconnectRefresh();
@@ -393,5 +411,6 @@ onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer); lifetime.abort(
 </script>
 
 <style scoped>
+.detail-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:20px 0}.detail-actions :deep(.work-settings-entry){margin:0}
 .intro{font-size:12px;color:var(--el-text-color-secondary);margin-left:16px}.identity{display:flex;align-items:center;gap:12px}.muted{font-size:12px;color:var(--el-text-color-secondary);line-height:1.8}.section{margin-top:24px}.error{margin-bottom:16px}.secret{padding:22px;margin-top:15px;background:var(--el-fill-color-light);font-family:monospace;font-size:20px;user-select:all;overflow-wrap:anywhere;min-height:70px}.filters{margin-bottom:10px}
 </style>
