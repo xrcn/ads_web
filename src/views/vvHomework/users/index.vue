@@ -29,6 +29,12 @@
 			<el-table-column prop="expiresAt" label="到期时间（北京）" sortable="custom" min-width="185"><template #default="{ row }">{{ beijingTime(row.expiresAt) }}</template></el-table-column>
 			<el-table-column prop="confirmed" label="今日成功人数" sortable="custom" width="140"><template #default="{ row }">{{ row.usage.confirmed }}</template></el-table-column>
 			<el-table-column prop="softwareOnline" label="软件 / VV" sortable="custom" width="150"><template #default="{ row }"><el-tag :type="row.softwareOnline ? 'success' : 'info'">{{ row.softwareOnline ? '在线' : '离线' }}</el-tag><div class="muted">VV {{ row.vvReady ? '已连接' : '未连接' }}</div></template></el-table-column>
+			<el-table-column v-if="users.some(user => user.collection)" label="PC 采集策略 / 实际状态" min-width="205">
+				<template #default="{ row }">
+					<UserCollection v-if="row.collection" :key="row.registrationId" :user="row" @updated="load" />
+					<span v-else>暂无数据</span>
+				</template>
+			</el-table-column>
 			<el-table-column prop="lastActiveAt" label="最近活跃（北京）" sortable="custom" min-width="185"><template #default="{ row }">{{ beijingTime(row.lastActiveAt) }}</template></el-table-column>
 			<el-table-column prop="buildId" label="上报 build / 更新要求" sortable="custom" min-width="205"><template #default="{ row }"><div>{{ row.buildId || '未上报' }}</div><el-tag v-if="row.update?.required" type="warning">{{ row.softwareOnline ? '必须更新' : '上次版本低于门槛' }}</el-tag><div class="muted">{{ !row.softwareOnline ? '离线，待下次连接确认' : row.update?.minimumBuild ? `最低 ${row.update.minimumBuild}` : '无强制版本门槛' }}</div></template></el-table-column>
 			<el-table-column label="操作" width="300" fixed="right"><template #default="{ row }"><el-button text @click="openDetail(row)">详情</el-button><el-button v-auth="'api/v1/system/vvHomework/user/authorization'" text type="primary" @click="openEdit(row)">授权</el-button><el-button v-auth="'api/v1/system/vvHomework/user/status'" text @click="toggle(row)">{{ row.status ? '停用' : '启用' }}</el-button><el-button v-auth="'api/v1/system/vvHomework/user/delete'" text type="danger" :disabled="row.softwareOnline" :title="row.softwareOnline ? '请先在详情中强制下线' : '彻底删除此用户'" @click="openDelete(row)">删除</el-button></template></el-table-column>
@@ -107,6 +113,7 @@ import { ElMessage, type TableInstance } from 'element-plus';
 import UserUpdateRestart from '../components/UserUpdateRestart.vue';
 import UserWorkOverview from '../components/UserWorkOverview.vue';
 import UserRemoteWorkStart from '../components/UserRemoteWorkStart.vue';
+import UserCollection from '../components/UserCollection.vue';
 import UserWorkSettings from '../components/UserWorkSettings.vue';
 import { deleteHomeworkUser, authorizationNames, beijingTime, homeworkError, listHomeworkUsers, getHomeworkUser, getHomeworkAudit, saveHomeworkAuthorization, setHomeworkStatus, logoutHomeworkUser, requestHomeworkVVReconnect, viewHomeworkPassword, type HomeworkUser, type UserQuery, type Audit, type VVReconnectStatus } from '/@/api/vvHomework';
 defineOptions({ name: 'vvHomeworkUsers' });
@@ -117,6 +124,7 @@ const detail = ref<HomeworkUser>(), detailOpen = ref(false), detailError = ref('
 const detailLoaded = ref(false);
 const audits = ref<Audit[]>([]), auditTotal = ref(0), auditPage = ref(1);
 const auditEvents: Record<string, [string, string]> = {
+	COLLECTION_POLICY: ['采集策略变更', '管理员调整了该账号的 PC 采集策略。'],
 	VV_ADMIN_WORK_RESUME_REQUESTED: ['管理员请求恢复自动作业', '已向小助手请求继续原作业轮次。'],
 	VV_ADMIN_WORK_RESUME_RESULT: ['远程恢复自动作业结果', '远程恢复请求已处理，可查看当前作业状态。'],
 	VV_ADMIN_WORK_START_REQUESTED: ['管理员请求开启自动作业', '已向当前小助手下发开启自动作业指令。'],

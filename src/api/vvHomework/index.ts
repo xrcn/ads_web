@@ -20,7 +20,18 @@ export interface VVReconnectStatus {
 	status: 'AVAILABLE' | 'OFFLINE' | 'UNSUPPORTED' | 'NOT_ALLOWED' | 'VV_READY' |
 		'QUEUED' | 'CLAIMED' | 'EXPIRED' | 'BLOCKED' | 'FAILED' | 'SUCCEEDED';
 }
+export type CollectionMode = 'auto' | 'on' | 'off';
+export interface CollectionStatus {
+	mode: CollectionMode;
+	revision: number;
+	online: boolean;
+	eligible: boolean;
+	assigned: boolean;
+	running: boolean;
+	until?: number;
+}
 export interface HomeworkUser {
+	collection?: CollectionStatus;
 	update?: { required: boolean; minimumBuild: number; effectiveAt: number; reason: string };
 	id: number; registrationId: string; sex: number | null; vvAccount: string; nickname: string; avatarUrl: string; virtualRoleSex: number | null; profileSource: string;
 	status: number; expiresAt: string | null; dailyLimit: number; revision: number; remark: string; hasPassword: boolean;
@@ -36,6 +47,8 @@ export interface UserQuery { keyword: string; status: string; online: string; au
 const prefix = '/api/v1/system/vvHomework';
 const get = <T>(path: string, params: object, signal?: AbortSignal) => request({ url: prefix + path, method: 'get', params, signal, __skipGlobalErrorMessage: true } as any) as unknown as Promise<Response<T>>;
 const write = <T>(path: string, method: 'put' | 'post', data: object, signal?: AbortSignal) => request({ url: prefix + path, method, data, signal, __skipGlobalErrorMessage: true } as any) as unknown as Promise<Response<T>>;
+export const changeCollection = (user: HomeworkUser, mode: CollectionMode, signal: AbortSignal) =>
+	write<CollectionStatus>('/user/collection', 'put', { userId: user.id, registrationId: user.registrationId, revision: user.collection?.revision, mode }, signal);
 export const getHomeworkConfig = (signal?: AbortSignal) => get<HomeworkConfig>('/config', {}, signal);
 export const saveHomeworkConfig = (data: HomeworkConfig, signal?: AbortSignal) => write('/config', 'put', data, signal);
 export const listHomeworkUsers = (params: UserQuery, signal?: AbortSignal) => get<{ list: HomeworkUser[]; total: number }>('/user/list', params, signal);
