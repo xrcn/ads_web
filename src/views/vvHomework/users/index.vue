@@ -65,7 +65,10 @@
 		<el-alert v-if="detailError" :title="detailError" type="error" :closable="false" />
 		<el-descriptions v-if="detail" :column="2" border>
 			<el-descriptions-item label="VV号">{{ detail.vvAccount }}</el-descriptions-item><el-descriptions-item label="昵称">{{ detail.nickname }}</el-descriptions-item>
-			<el-descriptions-item label="性别（VV资料）">{{ detail.sex === 1 ? '男' : detail.sex === 2 ? '女' : '未知' }}</el-descriptions-item><el-descriptions-item label="资料来源">{{ detail.profileSource }}</el-descriptions-item><el-descriptions-item label="密码">{{ detail.hasPassword ? '已加密保存' : '未保存' }} <el-button v-auth="'api/v1/system/vvHomework/user/password'" text type="primary" @click="showPassword">查看密码</el-button></el-descriptions-item>
+			<el-descriptions-item label="性别（VV资料）">{{ detail.sex === 1 ? '男' : detail.sex === 2 ? '女' : '未知' }}</el-descriptions-item><el-descriptions-item label="资料来源">{{ detail.profileSource }}</el-descriptions-item>
+			<el-descriptions-item label="密码">{{ detail.hasPassword ? '已加密保存' : '未保存' }}
+				<el-button v-auth="'api/v1/system/vvHomework/user/password'" text type="primary" :disabled="!detailLoaded || !detail.hasPassword || passwordLoading" @click="showPassword">查看密码</el-button>
+			</el-descriptions-item>
 			<el-descriptions-item label="首次登记">{{ beijingTime(detail.createdAt) }}</el-descriptions-item><el-descriptions-item label="最近登录">{{ beijingTime(detail.lastLoginAt) }}</el-descriptions-item>
 			<el-descriptions-item label="累计成功触达人次">{{ detail.totalSuccess }}</el-descriptions-item>
 			<el-descriptions-item label="最近登录公网 IP">{{ detailLoaded ? detail.ip || '当时未记录公网 IP' : detailError ? '读取失败' : '正在读取' }}</el-descriptions-item>
@@ -107,12 +110,19 @@
 		<pagination v-show="auditTotal > 0" v-model:page="auditPage" :limit="20" :total="auditTotal" @pagination="loadAudit" />
 	</el-drawer>
 
-	<el-dialog v-model="passwordOpen" title="查看已保存密码" width="440px" @closed="clearPassword"><el-alert v-if="passwordError" :title="passwordError" type="error" :closable="false" /><p>此操作已记录审计。关闭窗口或30秒后自动清除显示。</p><div v-loading="passwordLoading" class="secret" v-if="!passwordError">{{ password }}</div></el-dialog>
+	<el-dialog v-model="passwordOpen" title="查看已保存密码" width="440px" @close="clearPassword">
+		<p v-if="passwordLoading" role="status">正在读取已保存密码…</p>
+		<el-alert v-else-if="passwordError" :title="passwordError" type="error" :closable="false" />
+		<template v-else-if="passwordOpen && password">
+			<p>本次查看已记录审计。关闭窗口或 30 秒后自动清除显示。</p>
+			<div class="secret">{{ password }}</div>
+		</template>
+	</el-dialog>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, reactive, ref } from 'vue';
+import { onMounted, onBeforeUnmount, onDeactivated, reactive, ref } from 'vue';
 import RemoteOperation from '../components/RemoteOperation.vue';
 import { ElMessage, type TableInstance } from 'element-plus';
 import UserUpdateRestart from '../components/UserUpdateRestart.vue';
@@ -386,8 +396,45 @@ async function requestVVReconnect() {
 	}
 }
 async function forceLogout() { if (!detail.value) return; try { await logoutHomeworkUser(detail.value, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success('已停止该软件会话的新派发'); detailOpen.value = false; await load(); } } catch (problem) { if (!lifetime.signal.aborted) detailError.value = homeworkError(problem); } }
-function clearPassword() { passwordController?.abort(); password.value = ''; passwordError.value = ''; if (passwordTimer) clearTimeout(passwordTimer); passwordTimer = undefined; passwordOpen.value = false; }
-async function showPassword() { if (!detail.value) return; clearPassword(); passwordController = new AbortController(); const controller = passwordController; passwordOpen.value = true; passwordLoading.value = true; try { const res = await viewHomeworkPassword(detail.value.id, controller.signal,detail.value.registrationId); if (!controller.signal.aborted && passwordOpen.value) { password.value = res.data.password; passwordTimer = setTimeout(clearPassword, 30000); } } catch (problem) { if (!controller.signal.aborted && passwordOpen.value) passwordError.value = homeworkError(problem); } finally { passwordLoading.value = false; } }
+function clearPassword() {
+	passwordController?.abort();
+	passwordController = undefined;
+	clearTimeout(passwordTimer);
+	passwordTimer = undefined;
+	password.value = '';
+	passwordError.value = '';
+	passwordLoading.value = false;
+	passwordOpen.value = false;
+}
+async function showPassword() {
+	const selected = detail.value;
+	if (!detailOpen.value || !detailLoaded.value || !selected?.hasPassword || passwordLoading.value) return;
+	clearPassword();
+	const controller = new AbortController();
+	passwordController = controller;
+	passwordOpen.value = true;
+	passwordLoading.value = true;
+	try {
+		const res = await viewHomeworkPassword(selected.id, controller.signal, selected.registrationId);
+		if (controller.signal.aborted || !passwordOpen.value) return;
+		if (!detailOpen.value || detail.value?.id !== selected.id || detail.value.registrationId !== selected.registrationId) {
+			clearPassword();
+			return;
+		}
+		if (typeof res.data?.password !== 'string' || !res.data.password) {
+			passwordError.value = '未能读取已保存密码，请刷新详情后重试。';
+			return;
+		}
+		password.value = res.data.password;
+		passwordTimer = setTimeout(clearPassword, 30000);
+		auditPage.value = 1;
+		void loadAudit();
+	} catch (problem) {
+		if (!controller.signal.aborted && passwordOpen.value) passwordError.value = homeworkError(problem);
+	} finally {
+		if (passwordController === controller) passwordLoading.value = false;
+	}
+}
 const deleteOpen = ref(false), deleting = ref(false), deleteError = ref(''), deleteConfirmation = ref('');
 const deletingUser = ref<HomeworkUser>();
 function closeDelete() { deletingUser.value = undefined; deleteConfirmation.value = ''; deleteError.value = ''; }
@@ -409,6 +456,7 @@ async function removeUser() {
  finally { deleting.value = false; }
 }
 onMounted(() => { void load(); pollTimer = setInterval(() => { if (document.visibilityState === 'visible' && !loading.value && !saving.value && !editOpen.value && !deleteOpen.value && !deleting.value && !listError.value) void load(); }, 30000); });
+onDeactivated(clearPassword);
 onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer); lifetime.abort(); ++listGeneration; listController?.abort(); closeDetail(); });
 </script>
 
