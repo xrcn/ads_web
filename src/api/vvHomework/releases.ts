@@ -30,3 +30,17 @@ export const changeAndroidRelease = (action:'upload'|'publish'|'withdraw', seque
  url: prefix + '/' + action, method:'post', params:{platform: 'android'}, data:{sequence},
  signal, __skipGlobalErrorMessage:true
 } as any) as unknown as Promise<Response<{ok:boolean}>>;
+
+export type ReleasePlatform = 'windows' | 'android';
+export interface Announcement {
+ platform: ReleasePlatform; build: number; active: boolean; status: ReleaseEntry['status'];
+ notes: string; sha256: string; revision: string;
+ history: Array<{ actor:number; at:string; before:string; notes:string }>;
+}
+export const getAnnouncement = (platform:ReleasePlatform,build:number,signal:AbortSignal) => request({
+ url: prefix + '/list', params:{ platform, operation: 'notes', build }, signal, __skipGlobalErrorMessage:true
+} as any) as unknown as Promise<Response<Announcement>>;
+export const editAnnouncement = (platform:ReleasePlatform,build:number,revision:string,notes:string,signal:AbortSignal) => request({
+ url: prefix + '/publish', method:'post', params:{ platform, operation: 'notes' },
+ data:{build,revision,notes}, signal, __skipGlobalErrorMessage:true
+} as any) as unknown as Promise<Response<Announcement>>;

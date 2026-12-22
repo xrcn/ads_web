@@ -67,15 +67,21 @@
      <span v-else class="hint">—</span>
     </template>
    </el-table-column>
-   <el-table-column prop="notes" label="更新说明" min-width="240" show-overflow-tooltip />
+   <el-table-column label="更新说明" min-width="240">
+    <template #default="{ row }"><div style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:88px;overflow:auto">{{ row.notes }}</div></template>
+   </el-table-column>
    <el-table-column label="大小" width="100"><template #default="{ row }">{{ (row.size / 1024 / 1024).toFixed(2) }} MiB</template></el-table-column>
    <el-table-column label="上传时间 / 人员" min-width="180"><template #default="{ row }">{{ beijingTime(row.uploadedAt) }}<div>管理员 #{{ row.uploadedBy }}</div></template></el-table-column>
    <el-table-column label="包 SHA256" min-width="150" show-overflow-tooltip prop="sha256" />
-   <el-table-column label="操作" width="160" fixed="right"><template #default="{ row }"><el-button v-if="row.status === 'READY' && row.sequence > catalog.highest" v-auth="'api/v1/system/vvHomework/release/publish'" type="primary" link :disabled="changing || uploading" @click="change('publish', row)">发布</el-button><el-button v-if="row.status === 'PUBLISHED' && !cleanupRecords[row.sequence]?.removedAt" v-auth="'api/v1/system/vvHomework/release/withdraw'" type="danger" link :disabled="changing || uploading" @click="change('withdraw', row)">撤回</el-button></template></el-table-column>
+   <el-table-column label="操作" width="228" fixed="right"><template #default="{ row }">
+    <el-button v-auth="'api/v1/system/vvHomework/release/publish'" link type="primary" :disabled="changing || uploading || loading" @click="editingNotes=row">{{ row.status === 'WITHDRAWN' ? '查看公告' : '编辑公告' }}</el-button>
+    <el-button v-if="row.status === 'READY' && row.sequence > catalog.highest" v-auth="'api/v1/system/vvHomework/release/publish'" type="primary" link :disabled="changing || uploading" @click="change('publish', row)">发布</el-button><el-button v-if="row.status === 'PUBLISHED' && !cleanupRecords[row.sequence]?.removedAt" v-auth="'api/v1/system/vvHomework/release/withdraw'" type="danger" link :disabled="changing || uploading" @click="change('withdraw', row)">撤回</el-button></template></el-table-column>
   </el-table>
   <el-pagination v-if="catalog.entries.length" v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50]" :total="catalog.entries.length" layout="total, sizes, prev, pager, next" class="release-pagination" @size-change="page = 1" />
   <p class="hint">撤回只改变发布状态，ZIP 继续占用磁盘。清理更新包会保留发布记录。重复或倒序 build 不可发布。</p>
   <CleanupDialog v-if="cleanupOpen" @close="cleanupOpen = false" @changed="load" />
+  <ReleaseNotesEditor v-if="editingNotes" platform="windows" :build="editingNotes.sequence" :version="editingNotes.version"
+   @close="editingNotes=undefined" @saved="editingNotes=undefined; load()" />
  </el-card>
  </div>
 </template>
@@ -84,10 +90,12 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { getReleases, uploadRelease, changeRelease, saveReleasePolicy, releaseCleanupPermission, type ReleaseCatalog, type ReleaseCleanupRecord, type ReleaseEntry, type UpdatePolicy } from '/@/api/vvHomework/releases';
 import { beijingTime, homeworkError } from '/@/api/vvHomework';
+import ReleaseNotesEditor from '/@/components/vvHomework/ReleaseNotesEditor.vue';
 import CleanupDialog from './cleanupDialog.vue';
 import AndroidReleases from '/@/components/vvHomework/AndroidReleases.vue';
 const platform = ref('windows');
 defineOptions({ name: 'vvHomeworkReleases' });
+const editingNotes=ref<ReleaseEntry>();
 const catalog = ref<ReleaseCatalog>({ active: 0, highest: 0, entries: [] });
 const cleanupOpen = ref(false), cleanupRecordsUnavailable = ref(false);
 const cleanupRecords = ref<Record<number, ReleaseCleanupRecord>>({});

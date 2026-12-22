@@ -21,11 +21,14 @@
    <el-table-column label="状态" width="103"><template #default="{row}">
     <el-tag :type="row.versionCode===catalog.active?'success':'info'">{{ label(row) }}</el-tag>
    </template></el-table-column>
-   <el-table-column label="更新说明" min-width="220" prop="notes" show-overflow-tooltip />
+   <el-table-column label="更新说明" min-width="240">
+    <template #default="{ row }"><div style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:88px;overflow:auto">{{ row.notes }}</div></template>
+   </el-table-column>
    <el-table-column label="整包 / 增量索引" width="160"><template #default="{row}">{{ size(row.size) }}<br>{{ size(row.indexSize) }}</template></el-table-column>
    <el-table-column label="来源提交" width="142"><template #default="{row}">{{ row.source.slice(0,12) }}</template></el-table-column>
    <el-table-column label="发布时间 / 人员" min-width="182"><template #default="{row}">{{ row.publishedAt?beijingTime(row.publishedAt):'尚未发布' }}<div v-if="row.publishedBy">管理员 #{{ row.publishedBy }}</div></template></el-table-column>
-   <el-table-column label="操作" fixed="right" width="208"><template #default="{row}">
+   <el-table-column label="操作" fixed="right" width="282"><template #default="{row}">
+    <el-button v-auth="'api/v1/system/vvHomework/release/publish'" link type="primary" :disabled="disabled" @click="editingNotes=row">{{ row.status === 'WITHDRAWN' ? '查看公告' : '编辑公告' }}</el-button>
     <el-button link type="primary" @click="detail=row">详情</el-button>
     <el-button v-if="row.status==='READY' && row.versionCode>catalog.highest" v-auth="'api/v1/system/vvHomework/release/publish'" link type="primary" :disabled="disabled" @click="change('publish',row)">发布</el-button>
     <el-button v-if="row.status==='PUBLISHED'" link type="primary" tag="a" :href="url(row)" target="_blank" rel="noopener noreferrer">下载 APK</el-button>
@@ -38,7 +41,7 @@
    <el-descriptions v-if="detail" :column="1" border style="overflow-wrap:anywhere">
     <el-descriptions-item label="版本">{{ detail.versionName }} · {{ detail.versionCode }} · {{ label(detail) }}</el-descriptions-item>
     <el-descriptions-item label="包名">{{ detail.packageName }}</el-descriptions-item>
-    <el-descriptions-item label="更新说明">{{ detail.notes }}</el-descriptions-item>
+    <el-descriptions-item label="更新说明"><span style="white-space:pre-wrap">{{ detail.notes }}</span></el-descriptions-item>
     <el-descriptions-item label="Git 提交">{{ detail.source }}</el-descriptions-item>
     <el-descriptions-item label="APK SHA-256">{{ detail.sha256 }}</el-descriptions-item>
     <el-descriptions-item label="索引 SHA-256">{{ detail.hsyniSHA256 }}</el-descriptions-item>
@@ -48,6 +51,8 @@
     <el-descriptions-item v-if="detail.withdrawnAt" label="撤回">{{ beijingTime(detail.withdrawnAt) }} · 管理员 #{{ detail.withdrawnBy }}</el-descriptions-item>
    </el-descriptions>
   </el-dialog>
+  <ReleaseNotesEditor v-if="editingNotes" platform="android" :build="editingNotes.versionCode" :version="editingNotes.versionName"
+   @close="editingNotes=undefined" @saved="editingNotes=undefined; load()" />
  </el-card>
 </template>
 <script setup lang="ts">
@@ -55,6 +60,8 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { beijingTime, homeworkError } from '/@/api/vvHomework';
 import { androidReleases, changeAndroidRelease, type AndroidCatalog, type AndroidRelease } from '/@/api/vvHomework/releases';
+import ReleaseNotesEditor from '/@/components/vvHomework/ReleaseNotesEditor.vue';
+const editingNotes=ref<AndroidRelease>();
 const catalog=ref<AndroidCatalog>({active:0,highest:0,entries:[]});
 const loading=ref(false), loaded=ref(false), busy=ref(false), error=ref(''), page=ref(1);
 const detail=ref<AndroidRelease>();
