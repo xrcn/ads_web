@@ -20,14 +20,14 @@ export const nobleItems = [
 	...Array.from({ length: 6 }, (_, i) => [String(i + 1), '贵族 ' + (i + 1) + ' 级']), ['200', '神贵族'],
 ];
 export const memberName = (list: string[][], value?: number) => list.find(([id]) => id === String(value))?.[1] || '未核验';
-export const evidenceText = (value?: number, expired?: boolean) => expired ? '已过期' : value === 1 ? '是' : value === 0 ? '否' : '未核验';
+export const evidenceText = (value?: number, expired?: boolean) => expired ? '未核验' : value === 1 ? '是' : value === 0 ? '否' : '未核验';
 export const anchorText = (value?: string, expired?: boolean) => evidenceText(value === 'SIGNED' ? 1 : value === 'NONE' ? 0 : undefined, expired);
 export const refreshReason = (code: string) => ({
 	missing: '部分字段未返回或未公开', unavailable: '未取得有效资料', restricted: '资料受限或身份未核实',
 	timeout: '查询超时或连接异常', busy: '正常采集或作业优先，稍后重试',
 } as Record<string, string>)[code] || '暂无原因';
 export const refreshState = (code?: string) => ({
-	pending: '等待补采', active: '补采中', done: '已完整补采', partial: '部分补齐', failed: '失败待重试', expired: '重新过期',
+	pending: '等待补采', active: '补采中', done: '已完整补采', partial: '部分补齐', failed: '失败待重试', expired: '待定期复核',
 } as Record<string, string>)[code || 'pending'] || '等待补采';
 
 export const sources = [

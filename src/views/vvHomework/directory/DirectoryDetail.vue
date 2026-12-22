@@ -13,7 +13,7 @@
 					<el-descriptions-item label="性别">{{ sexText(user.sex) }}</el-descriptions-item>
 					<el-descriptions-item label="地区">{{ user.region || '—' }}</el-descriptions-item>
 					<el-descriptions-item label="年龄">{{ user.age || '—' }}</el-descriptions-item>
-					<el-descriptions-item label="是否主播">{{ anchorText(user.guild, user.guildExpired) }}</el-descriptions-item>
+					<el-descriptions-item label="是否签约主播">{{ anchorText(user.guild, user.guildExpired) }}</el-descriptions-item>
 					<el-descriptions-item label="是否新人">{{ evidenceText(user.isNew, user.newExpired) }}</el-descriptions-item>
 					<el-descriptions-item label="补采状态">{{ refreshState(user.refreshState) }}</el-descriptions-item>
 					<el-descriptions-item label="财富等级">{{ user.wealth ?? '—' }}</el-descriptions-item>
@@ -22,8 +22,8 @@
 					<el-descriptions-item label="魅力等级">{{ user.charm ?? '—' }}</el-descriptions-item>
 					<el-descriptions-item label="VIP 类型">{{ memberName(vipItems, user.vip) }}</el-descriptions-item>
 					<el-descriptions-item label="贵族等级">{{ memberName(nobleItems, user.noble) }}</el-descriptions-item>
-					<el-descriptions-item label="主播核验时间" :span="2">{{ timeText(user.guildAt) }}</el-descriptions-item>
-					<el-descriptions-item label="新人核验时间" :span="2">{{ timeText(user.newAt) }}</el-descriptions-item>
+					<el-descriptions-item label="签约主播最近核验" :span="2">{{ timeText(user.guildAt) }}</el-descriptions-item>
+					<el-descriptions-item label="新人最近核验" :span="2">{{ timeText(user.newAt) }}</el-descriptions-item>
 					<el-descriptions-item v-if="user.refreshReason" label="最近补采说明" :span="2">{{ refreshReason(user.refreshReason) }}</el-descriptions-item>
 					<el-descriptions-item v-if="user.dueAt" label="下次核验或回收" :span="2">{{ timeText(user.dueAt) }}</el-descriptions-item>
 					<el-descriptions-item label="签名" :span="2">{{ user.signature || '—' }}</el-descriptions-item>

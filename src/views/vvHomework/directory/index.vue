@@ -37,7 +37,7 @@
 					<span>处理中 {{ numberText(progress.active) }}</span>
 					<span>部分补齐 {{ numberText(progress.partial) }}</span>
 					<span>失败待重试 {{ numberText(progress.failed) }}</span>
-					<span>重新过期 {{ numberText(progress.expired) }}</span>
+					<span title="复核前仍使用最近一次明确核验的新人和签约主播资料">待定期复核 {{ numberText(progress.expired) }}</span>
 					<span v-for="(n, code) in progress.reasons" :key="code" class="exception">{{ refreshReason(String(code)) }} {{ numberText(n) }} 人</span>
 				</div>
 			</section>
@@ -130,7 +130,9 @@
 					<template #default="{ row }">{{ row.wealth ?? '—' }} / {{ row.level ?? '—' }}</template>
 				</el-table-column>
 				<el-table-column label="主播 / 新人" min-width="125">
-					<template #default="{ row }">{{ anchorText(row.guild, row.guildExpired) }} / {{ evidenceText(row.isNew, row.newExpired) }}</template>
+					<template #default="{ row }">
+					<span :title="'签约主播最近核验 ' + timeText(row.guildAt) + '，新人最近核验 ' + timeText(row.newAt)">{{ anchorText(row.guild, row.guildExpired) }} / {{ evidenceText(row.isNew, row.newExpired) }}</span>
+					</template>
 				</el-table-column>
 				<el-table-column label="VIP / 贵族" min-width="120">
 					<template #default="{ row }">{{ memberName(vipItems, row.vip) }}<small>{{ memberName(nobleItems, row.noble) }}</small></template>
