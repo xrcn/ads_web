@@ -62,7 +62,9 @@
 	</el-dialog>
 
 	<el-drawer v-model="detailOpen" title="软件用户详情" size="720px" @closed="closeDetail">
-		<el-alert v-if="detailError" :title="detailError" type="error" :closable="false" />
+		<el-alert v-if="detailError" :title="detailError" type="error" :closable="false">
+			<el-button v-if="detailRetry && detail" type="primary" link @click="loadDetail(detail)">重新加载</el-button>
+		</el-alert>
 		<el-descriptions v-if="detail" :column="2" border>
 			<el-descriptions-item label="VV号">{{ detail.vvAccount }}</el-descriptions-item><el-descriptions-item label="昵称">{{ detail.nickname }}</el-descriptions-item>
 			<el-descriptions-item label="性别（VV资料）">{{ detail.sex === 1 ? '男' : detail.sex === 2 ? '女' : '未知' }}</el-descriptions-item><el-descriptions-item label="资料来源">{{ detail.profileSource }}</el-descriptions-item>
@@ -140,6 +142,7 @@ const query = reactive<UserQuery>({ keyword: '', status: '', online: '', authori
 const users = ref<HomeworkUser[]>([]), total = ref(0), loading = ref(false), listError = ref('');
 const detail = ref<HomeworkUser>(), detailOpen = ref(false), detailError = ref(''), auditError = ref(''), auditLoading = ref(false);
 const detailLoaded = ref(false);
+const detailRetry = ref(false);
 const audits = ref<Audit[]>([]), auditTotal = ref(0), auditPage = ref(1);
 const auditEvents: Record<string, [string, string]> = {
 	COLLECTION_POLICY: ['采集策略变更', '管理员调整了该账号的 PC 采集策略。'],
@@ -324,7 +327,37 @@ function handleSortChange({ prop, order }: { prop?: string; order: 'ascending' |
 function openEdit(u: HomeworkUser) { editError.value = ''; editing.value = u; Object.assign(edit, { dailyLimit: u.dailyLimit, status: u.status, remark: u.remark }); editDate.value = u.expiresAt ? beijingTime(u.expiresAt) : ''; editOpen.value = true; }
 async function saveEdit() { if (!editing.value) return; const date = editDate.value ? new Date(editDate.value.replace(' ', 'T') + '+08:00') : null; if (date && Number.isNaN(date.getTime())) { ElMessage.warning('请填写有效的北京时间'); return; } const expiresAt = date ? date.toISOString() : null; saving.value = true; editError.value = ''; try { await saveHomeworkAuthorization({ registrationId:editing.value.registrationId,id: editing.value.id, revision: editing.value.revision, expiresAt, ...edit }, lifetime.signal); if (!lifetime.signal.aborted) { editOpen.value = false; ElMessage.success('授权已保存'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) editError.value = homeworkError(problem); } finally { saving.value = false; } }
 async function toggle(u: HomeworkUser) { try { await setHomeworkStatus(u, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success(u.status ? '账号已停用' : '账号已启用'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) listError.value = homeworkError(problem); } }
-async function openDetail(u: HomeworkUser) { closeDetail(); detailOpen.value = true; detail.value = u; auditPage.value = 1; const generation = ++detailGeneration; detailController = new AbortController(); void loadAudit(); try { const res = await getHomeworkUser(u.id, detailController.signal); if (generation === detailGeneration && detailOpen.value) { if (res.data.id !== u.id || res.data.registrationId !== u.registrationId) throw new Error('登记身份已变化'); detail.value = res.data; detailLoaded.value = true; scheduleVVReconnectRefresh(); } } catch { if (generation === detailGeneration && detailOpen.value) detailError.value = '详情加载失败，可关闭后重新打开。'; } }
+async function openDetail(u: HomeworkUser) {
+	closeDetail();
+	detailOpen.value = true;
+	detail.value = u;
+	auditPage.value = 1;
+	void loadAudit();
+	await loadDetail(u);
+}
+
+async function loadDetail(u: HomeworkUser) {
+	detailController?.abort();
+	const generation = ++detailGeneration;
+	detailController = new AbortController();
+	detailRetry.value = false;
+	detailError.value = '';
+	try {
+		const res = await getHomeworkUser(u.id, detailController.signal);
+		if (generation !== detailGeneration || !detailOpen.value) return;
+		if (res.data.id !== u.id || res.data.registrationId !== u.registrationId) {
+			detailError.value = '登记身份已变化，请刷新用户列表后再查看。';
+			return;
+		}
+		detail.value = res.data;
+		detailLoaded.value = true;
+		scheduleVVReconnectRefresh();
+	} catch {
+		if (generation !== detailGeneration || !detailOpen.value) return;
+		detailError.value = '详情加载失败，请重试。';
+		detailRetry.value = true;
+	}
+}
 async function loadAudit() { if (!detail.value) return; const id = detail.value.id, generation = ++auditGeneration; auditController?.abort(); auditController = new AbortController(); auditLoading.value = true; auditError.value = ''; try { const res = await getHomeworkAudit(id, auditPage.value, auditController.signal); if (generation === auditGeneration && detail.value?.id === id) { audits.value = res.data.list; auditTotal.value = res.data.total; } } catch { if (generation === auditGeneration && detailOpen.value) auditError.value = '审计加载失败，可重新打开详情重试。'; } finally { if (generation === auditGeneration) auditLoading.value = false; } }
 function closeDetail() { ++detailGeneration; ++auditGeneration; detailController?.abort(); auditController?.abort(); clearTimeout(reconnectTimer); reconnectBusy.value = false; reconnectReadFailed.value = false; detailLoaded.value = false; detailError.value = ''; auditError.value = ''; audits.value = []; auditTotal.value = 0; clearPassword(); }
 
