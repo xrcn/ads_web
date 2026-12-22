@@ -15,3 +15,18 @@ export const cleanupReleasePackages = (sequences: number[], signal: AbortSignal)
 export const uploadRelease = (file: File, notes: string, signal: AbortSignal, progress: (loaded: number, total: number) => void) => request({ url: prefix + '/upload', method: 'post', params: { notes }, data: file, headers: { 'Content-Type': 'application/zip' }, signal, timeout: 180000, onUploadProgress: (e) => progress(e.loaded, e.total || file.size), __skipGlobalErrorMessage: true } as any) as unknown as Promise<Response<ReleaseEntry>>;
 export const changeRelease = (action: 'publish' | 'withdraw', sequence: number, signal: AbortSignal) => request({ url: prefix + '/' + action, method: 'post', data: { sequence }, signal, __skipGlobalErrorMessage: true } as any) as unknown as Promise<Response<{ ok: boolean }>>;
 export const saveReleasePolicy = (data: UpdatePolicy & { revision: number; confirmRelaxation: boolean }, signal: AbortSignal) => request({ url: prefix + '/policy', method: 'post', data, signal, __skipGlobalErrorMessage: true } as any) as unknown as Promise<Response<{ ok: boolean }>>;
+
+export interface AndroidRelease {
+ packageName:string; versionCode:number; versionName:string; source:string; notes:string;
+ size:number; indexSize:number; sha256:string; hsyniSHA256:string; signer:string; legacy:string;
+ status:'READY'|'PUBLISHED'|'WITHDRAWN'; uploadedAt:string; uploadedBy:number;
+ publishedAt?:string; publishedBy?:number; withdrawnAt?:string; withdrawnBy?:number;
+}
+export interface AndroidCatalog { active:number; highest:number; entries:AndroidRelease[] }
+export const androidReleases = (signal:AbortSignal) => request({
+ url: prefix + '/list', params:{ platform: 'android' }, signal, __skipGlobalErrorMessage:true
+} as any) as unknown as Promise<Response<{catalog:AndroidCatalog;origin:string}>>;
+export const changeAndroidRelease = (action:'upload'|'publish'|'withdraw', sequence:number, signal:AbortSignal) => request({
+ url: prefix + '/' + action, method:'post', params:{platform: 'android'}, data:{sequence},
+ signal, __skipGlobalErrorMessage:true
+} as any) as unknown as Promise<Response<{ok:boolean}>>;

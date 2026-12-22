@@ -1,5 +1,11 @@
 <template>
- <el-card shadow="never" class="release-page">
+ <div>
+ <el-radio-group v-model="platform" :disabled="uploading || changing" aria-label="发布平台" style="margin-bottom:12px">
+  <el-radio-button label="windows">Windows 电脑版</el-radio-button>
+  <el-radio-button label="android">Android 安卓版</el-radio-button>
+ </el-radio-group>
+ <AndroidReleases v-if="platform==='android'" />
+ <el-card v-show="platform==='windows'" shadow="never" class="release-page">
   <template #header><div class="heading"><strong>自动作业版本</strong><el-space wrap>
    <el-button v-auth="releaseCleanupPermission" :disabled="!loaded || loading || changing || uploading" @click="cleanupOpen = true">清理过期更新包</el-button>
    <el-button :loading="loading" @click="load">刷新版本</el-button>
@@ -71,6 +77,7 @@
   <p class="hint">撤回只改变发布状态，ZIP 继续占用磁盘。清理更新包会保留发布记录。重复或倒序 build 不可发布。</p>
   <CleanupDialog v-if="cleanupOpen" @close="cleanupOpen = false" @changed="load" />
  </el-card>
+ </div>
 </template>
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
@@ -78,6 +85,8 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { getReleases, uploadRelease, changeRelease, saveReleasePolicy, releaseCleanupPermission, type ReleaseCatalog, type ReleaseCleanupRecord, type ReleaseEntry, type UpdatePolicy } from '/@/api/vvHomework/releases';
 import { beijingTime, homeworkError } from '/@/api/vvHomework';
 import CleanupDialog from './cleanupDialog.vue';
+import AndroidReleases from '/@/components/vvHomework/AndroidReleases.vue';
+const platform = ref('windows');
 defineOptions({ name: 'vvHomeworkReleases' });
 const catalog = ref<ReleaseCatalog>({ active: 0, highest: 0, entries: [] });
 const cleanupOpen = ref(false), cleanupRecordsUnavailable = ref(false);

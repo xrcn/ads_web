@@ -1,0 +1,6 @@
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const page=fs.readFileSync('src/views/vvHomework/releases/index.vue','utf8')
+assert.ok(page.includes('AndroidReleases'), 'missing Android release tab')
+const api=fs.readFileSync('src/api/vvHomework/releases.ts','utf8')
+assert.ok(api.includes("platform: 'android'"))
+assert.ok(!api.includes('multipart/form-data'))
