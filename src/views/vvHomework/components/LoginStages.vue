@@ -11,6 +11,19 @@
 				</div>
 			</dl>
 			<p>耗时由客户端计时。工作台可用时间从授权开始计算，后台阶段可能重叠。</p>
+
+			<h4>本次登录的资料补采</h4>
+			<p v-if="!timing.profile">未上报，无法判断是否在补采</p>
+			<template v-else>
+				<p>{{ profilePhases[timing.profile.phase] || '状态未上报' }} · 服务器收到 {{ stamp(timing.profileAt) }}</p>
+				<dl>
+					<div><dt>领取 / 回传确认（人次）</dt><dd>{{ timing.profile.claimed }} / {{ timing.profile.accepted }}</dd></div>
+					<div><dt>有效回传 / 分钟均速</dt><dd>{{ timing.profile.verified }} / {{ timing.profile.elapsed >= 60 ? (60 * timing.profile.verified / timing.profile.elapsed).toFixed(1) : '不足一分钟' }}</dd></div>
+					<div><dt>查询超时 / 忙碌（人次）</dt><dd>{{ timing.profile.timeouts }} / {{ timing.profile.busy }}</dd></div>
+					<div><dt>领取 / 回传异常（次）</dt><dd>{{ timing.profile.claimErrors }} / {{ timing.profile.uploadErrors }}</dd></div>
+				</dl>
+				<p>最近有效回传（客户端时间） {{ stamp(timing.profile.lastOK) }}。本次会话累计，重试按请求计，人数可重复。</p>
+			</template>
 			<h4>联系保护与回执恢复</h4>
 			<p v-if="!timing.recovery">恢复详情未上报</p>
 			<template v-else>
@@ -34,7 +47,18 @@
 </template>
 <script setup lang="ts">
 import { beijingTime, type LoginTiming } from '/@/api/vvHomework';
-defineProps<{ timing?: LoginTiming }>();
+type ProfileProgress = {
+	phase: string; claimed: number; accepted: number; verified: number; busy: number; timeouts: number;
+	uploadErrors: number; claimErrors: number; elapsed: number; lastOK: number;
+};
+defineProps<{ timing?: LoginTiming & { profile?: ProfileProgress; profileAt?: number } }>();
+const profilePhases: Record<string, string> = {
+	claim_error: '领取失败，等待重试', limited: '服务限流中', yield: '已让出资源', idle: '暂时无到期资料', invalid: '领取响应异常',
+	query: '正在查询', paused: '暂缓查询', report_error: '回传未确认', slow: '查询忙碌或超时，已降速', updated: '回传已确认',
+};
+function stamp(ms?: number) {
+	return ms ? beijingTime(new Date(ms).toISOString()) : '暂无';
+}
 const states: Record<string,string> = { waiting:'正在自动核对',blocked:'全局保护中',isolated:'异常对象已隔离',limited:'仅放行已核实对象',ready:'联系保护已就绪' };
 const reasons: Record<string,string> = {
  none:'已完成',history:'正在读取本机联系保护',storage:'本机账本不可安全写入',manual:'人工回执水位存在缺口',peer:'个别收件人记录损坏或缺失',
