@@ -37,6 +37,9 @@ export interface GuardRecovery {
  scanned: number;
  verified: number;
  isolated: number;
+ detailed?: boolean;
+ syncPending?: number;
+ imPending?: number;
  localPending: number;
  groupPending: number;
  groupResolved: number;
@@ -65,6 +68,8 @@ export interface LoginTiming {
 	steps: [number,number][];
 }
 export interface HomeworkUser {
+	localConfirmed?: number;
+	localCheckedAt?: number;
 	loginTiming?: LoginTiming;
 	collection?: CollectionStatus;
 	update?: { required: boolean; minimumBuild: number; effectiveAt: number; reason: string };

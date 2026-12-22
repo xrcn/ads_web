@@ -27,7 +27,12 @@
 				</template>
 			</el-table-column>
 			<el-table-column prop="expiresAt" label="到期时间（北京）" sortable="custom" min-width="185"><template #default="{ row }">{{ beijingTime(row.expiresAt) }}</template></el-table-column>
-			<el-table-column prop="confirmed" label="今日成功人数" sortable="custom" width="140"><template #default="{ row }">{{ row.usage.confirmed }}</template></el-table-column>
+			<el-table-column prop="confirmed" label="今日成功人数" sortable="custom" width="158">
+				<template #default="{ row }">
+					<span :title="todayHint(row)">{{ row.localConfirmed ?? row.usage.confirmed }}</span>
+					<small class="muted"> {{ row.localConfirmed != null ? '本机上报' : '后台入账' }}</small>
+				</template>
+			</el-table-column>
 			<el-table-column prop="softwareOnline" label="软件 / VV" sortable="custom" width="150"><template #default="{ row }"><el-tag :type="row.softwareOnline ? 'success' : 'info'">{{ row.softwareOnline ? '在线' : '离线' }}</el-tag><div class="muted">VV {{ row.vvReady ? '已连接' : '未连接' }}</div></template></el-table-column>
 			<el-table-column v-if="users.some(user => user.collection)" label="采集开关" width="100">
 				<template #default="{ row }">
@@ -72,7 +77,10 @@
 				<el-button v-auth="'api/v1/system/vvHomework/user/password'" text type="primary" :disabled="!detailLoaded || !detail.hasPassword || passwordLoading" @click="showPassword">查看密码</el-button>
 			</el-descriptions-item>
 			<el-descriptions-item label="首次登记">{{ beijingTime(detail.createdAt) }}</el-descriptions-item><el-descriptions-item label="最近登录">{{ beijingTime(detail.lastLoginAt) }}</el-descriptions-item>
-			<el-descriptions-item label="累计成功触达人次">{{ detail.totalSuccess }}</el-descriptions-item>
+			<el-descriptions-item label="累计成功触达人次（后台入账）">{{ detail.totalSuccess }}</el-descriptions-item>
+			<el-descriptions-item label="今日成功人数" :span="2">
+				<strong>{{ detail.localConfirmed ?? detail.usage.confirmed }} 人</strong> · {{ todayHint(detail) }}
+			</el-descriptions-item>
 			<el-descriptions-item label="最近登录公网 IP">{{ detailLoaded ? detail.ip || '当时未记录公网 IP' : detailError ? '读取失败' : '正在读取' }}</el-descriptions-item>
 			<el-descriptions-item label="IP 归属地" :span="2">
 				{{ detailLoaded ? detail.ipRegion || (detail.ip ? '暂未查到归属地' : '暂无公网 IP 可查询') : detailError ? '读取失败' : '正在读取' }}
@@ -327,6 +335,21 @@ function handleSortChange({ prop, order }: { prop?: string; order: 'ascending' |
 function openEdit(u: HomeworkUser) { editError.value = ''; editing.value = u; Object.assign(edit, { dailyLimit: u.dailyLimit, status: u.status, remark: u.remark }); editDate.value = u.expiresAt ? beijingTime(u.expiresAt) : ''; editOpen.value = true; }
 async function saveEdit() { if (!editing.value) return; const date = editDate.value ? new Date(editDate.value.replace(' ', 'T') + '+08:00') : null; if (date && Number.isNaN(date.getTime())) { ElMessage.warning('请填写有效的北京时间'); return; } const expiresAt = date ? date.toISOString() : null; saving.value = true; editError.value = ''; try { await saveHomeworkAuthorization({ registrationId:editing.value.registrationId,id: editing.value.id, revision: editing.value.revision, expiresAt, ...edit }, lifetime.signal); if (!lifetime.signal.aborted) { editOpen.value = false; ElMessage.success('授权已保存'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) editError.value = homeworkError(problem); } finally { saving.value = false; } }
 async function toggle(u: HomeworkUser) { try { await setHomeworkStatus(u, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success(u.status ? '账号已停用' : '账号已启用'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) listError.value = homeworkError(problem); } }
+function todayHint(user: HomeworkUser) {
+	if (user.localConfirmed != null && user.localCheckedAt) {
+		return '本机按收件人去重 · 上报于 ' + beijingTime(new Date(user.localCheckedAt).toISOString());
+	}
+	return (user.softwareOnline ? '暂无当日有效上报' : '当前离线') + '，显示后台入账人数，可能不含整组作业';
+}
+
+function syncDetailCount(user: HomeworkUser) {
+	const row = users.value.find(item => item.id === user.id && item.registrationId === user.registrationId);
+	if (!row || (user.localCheckedAt && (row.localCheckedAt ?? 0) > user.localCheckedAt)) return;
+	row.localConfirmed = user.localConfirmed;
+	row.localCheckedAt = user.localCheckedAt;
+	row.usage = user.usage;
+}
+
 async function openDetail(u: HomeworkUser) {
 	closeDetail();
 	detailOpen.value = true;
@@ -350,6 +373,7 @@ async function loadDetail(u: HomeworkUser) {
 			return;
 		}
 		detail.value = res.data;
+		syncDetailCount(res.data);
 		detailLoaded.value = true;
 		scheduleVVReconnectRefresh();
 	} catch {
@@ -394,6 +418,7 @@ async function refreshVVReconnect() {
 		if (generation !== detailGeneration || read !== reconnectReadGeneration || !detailOpen.value) return;
 		if (selected.id !== res.data.id || selected.registrationId !== res.data.registrationId) throw new Error('登记身份已变化');
 		detail.value = res.data;
+		syncDetailCount(res.data);
 		reconnectReadFailed.value = false;
 		if (selected.vvReconnect?.status !== res.data.vvReconnect?.status) void loadAudit();
 		scheduleVVReconnectRefresh();

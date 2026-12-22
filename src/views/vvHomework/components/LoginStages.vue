@@ -30,8 +30,13 @@
 				<p class="recovery-status" :class="{ delayed: timing.recovery.status !== 'ready' }">{{ states[timing.recovery.status] }} · {{ reasons[timing.recovery.reason] || '原因未上报' }}</p>
 				<p v-if="timing.recovery.source">原始异常 · {{ reasons[timing.recovery.source] || '未上报' }}</p>
 				<dl>
-					<div><dt>本机历史待核</dt><dd>{{ timing.recovery.localPending }} 条</dd></div>
-					<div><dt>收件人隔离</dt><dd>{{ timing.recovery.isolated }} 人</dd></div>
+					<div><dt>本机发送中或待核</dt><dd>{{ timing.recovery.localPending }} 条</dd></div>
+					<div><dt>受保护收件人（去重）</dt><dd>{{ timing.recovery.isolated }} 人</dd></div>
+					<template v-if="timing.recovery.detailed">
+						<div><dt>同步等待</dt><dd>{{ timing.recovery.syncPending ?? 0 }} 人</dd></div>
+						<div><dt>IM 证据待核</dt><dd>{{ timing.recovery.imPending ?? 0 }} 人</dd></div>
+						<div><dt>本机隔离</dt><dd>{{ timing.recovery.isolated - (timing.recovery.syncPending ?? 0) - (timing.recovery.imPending ?? 0) }} 人</dd></div>
+					</template>
 					<div><dt>逐人复核</dt><dd>已查 {{ timing.recovery.scanned }} 人，核实 {{ timing.recovery.verified }} 人</dd></div>
 					<div><dt>整组待核</dt><dd>{{ timing.recovery.groupPending }} 组</dd></div>
 					<div><dt>其中已隔离</dt><dd>{{ timing.recovery.groupIsolated }} 组</dd></div>
@@ -39,8 +44,9 @@
                     <div><dt>已核实未发送</dt><dd>{{ timing.recovery.groupNotSent }} 组</dd></div>
                     <div><dt>本次已对账</dt><dd>{{ timing.recovery.groupResolved }} 组</dd></div>
 				</dl>
-				<p v-if="timing.recovery.groupReason">整组核对 · {{ groupReasons[timing.recovery.groupReason] || '状态未上报' }}</p>
-				<p>按上方服务器收到时间展示。各项可能重叠，已对账不代表发送成功。</p>
+				<p v-if="timing.recovery.isolated && !timing.recovery.detailed">当前上报未区分同步等待、IM 证据待核和本机隔离，升级后可查看明细。</p>
+				<p v-if="timing.recovery.groupReason">最近一次整组核对 · {{ groupReasons[timing.recovery.groupReason] || '状态未上报' }}</p>
+				<p>条数、人数和组数可能重叠。待核对象继续受保护，不会因结果未知而自动重发。已对账不代表发送成功。</p>
 			</template>
 		</template>
 	</section>
@@ -59,14 +65,14 @@ const profilePhases: Record<string, string> = {
 function stamp(ms?: number) {
 	return ms ? beijingTime(new Date(ms).toISOString()) : '暂无';
 }
-const states: Record<string,string> = { waiting:'正在自动核对',blocked:'全局保护中',isolated:'异常对象已隔离',limited:'仅放行已核实对象',ready:'联系保护已就绪' };
+const states: Record<string,string> = { waiting:'正在自动核对',blocked:'全局保护中',isolated:'部分收件人受保护',limited:'仅放行已核实对象',ready:'联系保护已就绪' };
 const reasons: Record<string,string> = {
- none:'已完成',history:'正在读取本机联系保护',storage:'本机账本不可安全写入',manual:'人工回执水位存在缺口',peer:'个别收件人记录损坏或缺失',
+ none:'已完成',history:'正在读取本机联系保护',storage:'本机账本不可安全写入',manual:'人工回执水位存在缺口',peer:'仅暂停相关收件人的派发',
  identity:'会话或授权待恢复',im:'IM 历史读取未完成',server:'服务器保护记录暂不可用',permit:'原许可核对未完成',
  empty_im:'腾讯 IM 暂无可核实历史',no_marker:'未找到可核实的作业标记',no_receipt:'旧逐人回执与 IM 无可核实交集',incomplete:'可核实的联系证据不足',sync:'历史回执同步未完成',contact:'等待 IM 联系保护和服务器确认',migration:'旧库迁移保护不完整',
  held:'原库异常，已进入受保护工作区',group:'正在核对整组回执',registration:'人工回执与当前登记身份或原记录不一致'
 };
-const groupReasons: Record<string,string> = { unproven:'查无派发，但缺少未提交 IM 的完整证明，继续隔离',confirmed:'已核实整组成功',waiting:'等待原运行和会话校验',unknown:'结果未确认，保留检查点并自动复核',offline:'暂时无法连接，稍后自动复核',conflict:'凭证不匹配或检查点不可用',not_sent:'已确认未进入 IM',resolved:'已按原派发完成核对',storage:'保留检查点失败，暂停相关操作' };
+const groupReasons: Record<string,string> = { unproven:'查无派发，但缺少未提交 IM 的完整证明，继续隔离',confirmed:'已核实整组成功',waiting:'等待原运行和会话校验',unknown:'结果未确认，保留检查点并自动复核',offline:'暂时无法连接，稍后自动复核',conflict:'本次核对未通过，保留原记录并等待复核',not_sent:'已确认未进入 IM',resolved:'已按原派发完成核对',storage:'保留检查点失败，暂停相关操作' };
 const names = ['ADS 授权', '本地账本', 'VV 登录', 'IM 连接', '工作台可用', '联系保护', '历史保护恢复'];
 const labels = ['未上报', '进行中', '已完成', '重试中', '未完成', '超时'];
 function delayed(row?: [number, number]) {

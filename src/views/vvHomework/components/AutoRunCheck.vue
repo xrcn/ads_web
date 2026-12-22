@@ -13,7 +13,7 @@
     <div><dt>服务连接</dt><dd>ADS {{ online(run.ads) }} · VV {{ online(run.vv && user.vvReady) }} · IM {{ online(run.im) }}</dd></div>
     <div><dt>参与状态</dt><dd>个人共享 {{ share }} · 采集分配 {{ assigned }}</dd></div>
     <div><dt>发送保护</dt><dd>登录核验 {{ ready(run.verified) }} · 增量同步 {{ ready(run.incremental) }}</dd></div>
-    <div><dt>本机今日成功 / 用户设置上限</dt><dd>{{ run.today }} / {{ run.limit }} 人</dd></div>
+    <div><dt>本机今日成功 / 用户设置上限</dt><dd>{{ user.localConfirmed ?? '待上报' }} / {{ run.limit }} 人</dd></div>
     <div><dt>共享名单 / 当前筛选</dt><dd>{{ run.directoryAt ? run.total + ' / ' + run.filtered + ' 人 · ' + date(run.directoryAt) : '无同一时点快照' }}</dd></div>
     <div><dt>最近预览可领取</dt><dd>{{ run.reviewedAt ? run.eligible + ' 人 · ' + date(run.reviewedAt) : '本次未预览' }}</dd></div>
     <div v-if="run.exclusion"><dt>预览排除原因示例</dt><dd>{{ explain(run.exclusion) }}</dd></div>
