@@ -29,8 +29,7 @@
 			<el-table-column prop="expiresAt" label="到期时间（北京）" sortable="custom" min-width="185"><template #default="{ row }">{{ beijingTime(row.expiresAt) }}</template></el-table-column>
 			<el-table-column prop="confirmed" label="今日成功人数" sortable="custom" width="158">
 				<template #default="{ row }">
-					<span :title="todayHint(row)">{{ row.localConfirmed ?? row.usage.confirmed }}</span>
-					<small class="muted"> {{ row.localConfirmed != null ? '本机上报' : '后台入账' }}</small>
+					<span :title="todayHint(row)">{{ todayCount(row) }}</span>
 				</template>
 			</el-table-column>
 			<el-table-column prop="softwareOnline" label="软件 / VV" sortable="custom" width="150"><template #default="{ row }"><el-tag :type="row.softwareOnline ? 'success' : 'info'">{{ row.softwareOnline ? '在线' : '离线' }}</el-tag><div class="muted">VV {{ row.vvReady ? '已连接' : '未连接' }}</div></template></el-table-column>
@@ -79,7 +78,7 @@
 			<el-descriptions-item label="首次登记">{{ beijingTime(detail.createdAt) }}</el-descriptions-item><el-descriptions-item label="最近登录">{{ beijingTime(detail.lastLoginAt) }}</el-descriptions-item>
 			<el-descriptions-item label="累计成功触达人次（后台入账）">{{ detail.totalSuccess }}</el-descriptions-item>
 			<el-descriptions-item label="今日成功人数" :span="2">
-				<strong>{{ detail.localConfirmed ?? detail.usage.confirmed }} 人</strong> · {{ todayHint(detail) }}
+				<strong :title="todayHint(detail)">{{ todayCount(detail) }}</strong>
 			</el-descriptions-item>
 			<el-descriptions-item label="最近登录公网 IP">{{ detailLoaded ? detail.ip || '当时未记录公网 IP' : detailError ? '读取失败' : '正在读取' }}</el-descriptions-item>
 			<el-descriptions-item label="IP 归属地" :span="2">
@@ -116,7 +115,7 @@
 			<el-table-column label="时间（北京）" min-width="165"><template #default="{ row }">{{ beijingTime(row.at) }}</template></el-table-column>
 			<el-table-column label="事件" min-width="110"><template #default="{ row }">{{ auditEvents[row.event]?.[0] || '其他操作' }}</template></el-table-column>
 			<el-table-column label="操作者" min-width="135"><template #default="{ row }">{{ row.actorId === 0 ? '客户端（用户本人）' : `管理员（编号 ${row.actorId}）` }}</template></el-table-column>
-			<el-table-column label="说明" min-width="240" show-overflow-tooltip><template #default="{ row }">{{ auditDescription(row) }}</template></el-table-column>
+			<el-table-column label="说明" min-width="240"><template #default="{ row }">{{ auditDescription(row) }}</template></el-table-column>
 		</el-table>
 		<pagination v-show="auditTotal > 0" v-model:page="auditPage" :limit="20" :total="auditTotal" @pagination="loadAudit" />
 	</el-drawer>
@@ -170,7 +169,8 @@ const auditEvents: Record<string, [string, string]> = {
 	ATTEMPT_RESOLVE: ['核实发送结果', '管理员核实并更新了发送结果。'],
 	CODE_REDEEM: ['兑换授权码', '用户使用授权码延长了授权。'],
 	CODE_REVEAL: ['查看授权码', '用户查看了已兑换的授权码。'],
-	VV_DISCONNECTED: ['VV 断线', '客户端检测到 VV 连接失效。'],
+	VV_DISCONNECTED: ['VV 断线', '断线原因尚未确认。'],
+	VV_DISCONNECT_DIAGNOSIS: ['VV 断线原因补充', '断线原因尚未确认。'],
 	VV_RECONNECT_STARTED: ['VV 开始重连', '客户端开始核对并尝试恢复 VV 连接。'],
 	VV_RECONNECT_SUCCEEDED: ['VV 重连成功', '客户端已恢复 VV 连接。'],
 	VV_RECONNECT_FAILED: ['VV 重连失败', '客户端尝试恢复 VV 连接失败。'],
@@ -205,14 +205,30 @@ const vvConnectionReasons: Record<string, string> = {
 	NOT_ALLOWED: '当前软件会话不符合重连条件',
 };
 
-function vvConnectionAuditDescription(detail: string) {
+// A heartbeat timeout or legacy invalidation is an observation, not evidence of another login.
+const vvDisconnectReasons: Record<string, string> = {
+	VV_KICKED_OFFLINE: 'IM 确认当前会话被踢下线（可能在其他设备登录，不能判断登录地点）',
+	IM_SIGNATURE_EXPIRED: 'IM 确认登录凭证已过期',
+	NETWORK_TRANSIENT: '网络连接异常（客户端检测到网络不可达或连接超时，不能确定是网线问题）',
+	GATEWAY_HEARTBEAT_FAILED: 'VV 网关心跳失败，断线根因未确认',
+	IM_SESSION_INVALIDATED: 'IM 会话失效，具体原因未确认',
+	IM_TRANSPORT_CLOSED: 'IM 连接中断，具体原因未确认',
+	LOCAL_MESSAGE_STATE_ERROR: vvConnectionReasons.LOCAL_MESSAGE_STATE_ERROR,
+	UNKNOWN: vvConnectionReasons.UNKNOWN,
+};
+
+function vvConnectionAuditDescription(detail: string, event: string) {
 	const payload = detail.match(/^[a-f0-9]{32} ([\s\S]+)$/)?.[1];
 	if (!payload) return;
 	try {
 		const record: { occurredAt?: unknown; reason?: unknown } = JSON.parse(payload);
 		const { occurredAt, reason } = record;
 		if (typeof occurredAt !== 'string' || !Number.isFinite(Date.parse(occurredAt)) || typeof reason !== 'string' ||
-			!Object.hasOwn(vvConnectionReasons, reason)) return;
+			!Object.hasOwn(event === 'VV_DISCONNECTED' || event === 'VV_DISCONNECT_DIAGNOSIS' ? vvDisconnectReasons : vvConnectionReasons, reason)) return;
+		if (event === 'VV_DISCONNECTED' || event === 'VV_DISCONNECT_DIAGNOSIS') {
+			if (event === 'VV_DISCONNECT_DIAGNOSIS' && reason !== 'VV_KICKED_OFFLINE' && reason !== 'IM_SIGNATURE_EXPIRED') return;
+			return vvDisconnectReasons[reason] + '。断线检测时间 ' + beijingTime(occurredAt) + '（北京时间）。';
+		}
 		return `${vvConnectionReasons[reason]}。检测或操作时间 ${beijingTime(occurredAt)}（北京时间）。`;
 	} catch {
 		return;
@@ -280,7 +296,7 @@ function auditDescription(row: Audit) {
 		return reason && Object.hasOwn(vvConnectionReasons, reason) ? vvConnectionReasons[reason] : auditEvents[row.event][1];
 	}
 	if (row.event.startsWith('VV_') && Object.hasOwn(auditEvents, row.event)) {
-		return vvConnectionAuditDescription(detail) ?? auditEvents[row.event][1];
+		return vvConnectionAuditDescription(detail, row.event) ?? auditEvents[row.event][1];
 	}
 	if (row.event === 'LOGOUT' && detail === 'EXIT') return '用户正常退出软件。';
 	if (row.event === 'AUTHORIZATION_TRANSFER_OUT' || row.event === 'AUTHORIZATION_TRANSFER_IN') {
@@ -335,10 +351,15 @@ function handleSortChange({ prop, order }: { prop?: string; order: 'ascending' |
 function openEdit(u: HomeworkUser) { editError.value = ''; editing.value = u; Object.assign(edit, { dailyLimit: u.dailyLimit, status: u.status, remark: u.remark }); editDate.value = u.expiresAt ? beijingTime(u.expiresAt) : ''; editOpen.value = true; }
 async function saveEdit() { if (!editing.value) return; const date = editDate.value ? new Date(editDate.value.replace(' ', 'T') + '+08:00') : null; if (date && Number.isNaN(date.getTime())) { ElMessage.warning('请填写有效的北京时间'); return; } const expiresAt = date ? date.toISOString() : null; saving.value = true; editError.value = ''; try { await saveHomeworkAuthorization({ registrationId:editing.value.registrationId,id: editing.value.id, revision: editing.value.revision, expiresAt, ...edit }, lifetime.signal); if (!lifetime.signal.aborted) { editOpen.value = false; ElMessage.success('授权已保存'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) editError.value = homeworkError(problem); } finally { saving.value = false; } }
 async function toggle(u: HomeworkUser) { try { await setHomeworkStatus(u, lifetime.signal); if (!lifetime.signal.aborted) { ElMessage.success(u.status ? '账号已停用' : '账号已启用'); await load(); } } catch (problem) { if (!lifetime.signal.aborted) listError.value = homeworkError(problem); } }
+function todayCount(user: HomeworkUser) {
+	return user.localConfirmed ?? user.usage?.confirmed ?? '—';
+}
+
 function todayHint(user: HomeworkUser) {
 	if (user.localConfirmed != null && user.localCheckedAt) {
-		return '本机按收件人去重 · 上报于 ' + beijingTime(new Date(user.localCheckedAt).toISOString());
+		return '当前会话上报于 ' + beijingTime(new Date(user.localCheckedAt).toISOString());
 	}
+	if (user.usage?.confirmed == null) return '暂未取得今日成功人数';
 	return (user.softwareOnline ? '暂无当日有效上报' : '当前离线') + '，显示后台入账人数，可能不含整组作业';
 }
 

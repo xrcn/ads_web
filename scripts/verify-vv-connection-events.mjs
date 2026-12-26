@@ -22,4 +22,30 @@ assert.equal(auditEvents.VV_RECONNECT_SUCCEEDED[0], 'VV 重连成功');
 assert.match(auditDescription({ event: 'VV_RECONNECT_SKIPPED', detail: 'b'.repeat(32) + ' ' +
 	JSON.stringify({ occurredAt, reason: 'PRESENCE_ONLINE' }) }), /在线/);
 assert.doesNotMatch(auditDescription({ event, detail: 'invalid-private-text' }), /invalid-private-text/);
+const line = (reason) => 'b'.repeat(32) + ' ' + JSON.stringify({ occurredAt, reason });
+for (const [reason, evidence] of [
+  ['VV_KICKED_OFFLINE', /被踢下线/], ['NETWORK_TRANSIENT', /网络连接异常/],
+  ['IM_SIGNATURE_EXPIRED', /登录凭证已过期/], ['GATEWAY_HEARTBEAT_FAILED', /心跳失败.*未确认/],
+  ['IM_SESSION_INVALIDATED', /会话失效.*未确认/], ['UNKNOWN', /未确认/],
+]) {
+  const description = auditDescription({ event, detail: line(reason) });
+  assert.match(description, evidence);
+  assert.ok(description.includes(occurredAt));
+}
+assert.match(auditDescription({event, detail: line('INVALID_RAW')}), /未确认/);
+assert.match(auditDescription({event, detail: 'private-text'}), /未确认/);
+assert.match(auditDescription({event, detail: line('PRESENCE_ONLINE')}), /未确认/);
+assert.match(auditEvents.VV_DISCONNECT_DIAGNOSIS[0], /原因补充/);
+assert.match(auditDescription({event: 'VV_DISCONNECT_DIAGNOSIS', detail: line('VV_KICKED_OFFLINE')}), /被踢下线/);
+const countSrc = script.slice(script.indexOf('function todayCount('), script.indexOf('function todayHint('));
+const count = new Function(ts.transpile(countSrc) + ';return todayCount;')();
+for (const [local, backend, expected] of [[0,8,0],[7,3,7],[null,0,0],[undefined,12,12],[undefined,undefined,'—']]) {
+  assert.equal(count({localConfirmed:local, usage:backend===undefined?undefined:{confirmed:backend}}),expected);
+}
+for (const match of ['todayCount(row)', 'todayCount(detail)']) {
+  assert.ok(descriptor.template.content.includes(match));
+}
+assert.doesNotMatch(descriptor.template.content, /本机上报| · \{\{ todayHint\(detail\)/);
+assert.doesNotMatch(descriptor.template.content, /label="说明"[^>]*show-overflow-tooltip/);
+assert.doesNotMatch(script, /本机按收件人去重/);
 console.log('PASS VV connection event labels, reason and detection time');
