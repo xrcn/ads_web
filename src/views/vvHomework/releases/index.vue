@@ -1,5 +1,7 @@
 <template>
  <div>
+ <DistributionStatus v-if="distribution?.enabled === true" :status="distribution" :read-at="distributionReadAt"
+  :loading="loading" :disabled="uploading || changing" :stale="distributionStale" @refresh="load" />
  <el-radio-group v-model="platform" :disabled="uploading || changing" aria-label="发布平台" style="margin-bottom:12px">
   <el-radio-button label="windows">Windows 电脑版</el-radio-button>
   <el-radio-button label="android">Android 安卓版</el-radio-button>
@@ -88,15 +90,18 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { getReleases, uploadRelease, changeRelease, saveReleasePolicy, releaseCleanupPermission, type ReleaseCatalog, type ReleaseCleanupRecord, type ReleaseEntry, type UpdatePolicy } from '/@/api/vvHomework/releases';
+import { getReleases, uploadRelease, changeRelease, saveReleasePolicy, releaseCleanupPermission, type ReleaseCatalog, type ReleaseCleanupRecord, type ReleaseDistribution, type ReleaseEntry, type UpdatePolicy } from '/@/api/vvHomework/releases';
 import { beijingTime, homeworkError } from '/@/api/vvHomework';
 import ReleaseNotesEditor from '/@/components/vvHomework/ReleaseNotesEditor.vue';
 import CleanupDialog from './cleanupDialog.vue';
 import AndroidReleases from '/@/components/vvHomework/AndroidReleases.vue';
+import DistributionStatus from '/@/components/vvHomework/DistributionStatus.vue';
 const platform = ref('windows');
 defineOptions({ name: 'vvHomeworkReleases' });
 const editingNotes=ref<ReleaseEntry>();
 const catalog = ref<ReleaseCatalog>({ active: 0, highest: 0, entries: [] });
+const distribution = ref<ReleaseDistribution>();
+const distributionReadAt = ref(''), distributionStale = ref(false);
 const cleanupOpen = ref(false), cleanupRecordsUnavailable = ref(false);
 const cleanupRecords = ref<Record<number, ReleaseCleanupRecord>>({});
 const page = ref(1);
@@ -172,6 +177,9 @@ async function load() {
   const r = await getReleases(loader.signal);
   if (own !== generation || lifetime.signal.aborted) return false;
   catalog.value = r.data.catalog;
+  distribution.value = r.data.distribution;
+  distributionReadAt.value = new Date().toISOString();
+  distributionStale.value = false;
   cleanupRecords.value = r.data.cleanupRecords ?? {};
   cleanupRecordsUnavailable.value = Boolean(r.data.cleanupRecordsUnavailable);
   publicBase.value = r.data.publicBase;
@@ -179,7 +187,10 @@ async function load() {
   loaded.value = true;
   return true;
  } catch (e) {
-  if (own === generation && !lifetime.signal.aborted) error.value = homeworkError(e);
+  if (own === generation && !lifetime.signal.aborted) {
+   error.value = homeworkError(e);
+   distributionStale.value = true;
+  }
   return false;
  } finally {
   if (own === generation) loading.value = false;
