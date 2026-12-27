@@ -1,6 +1,7 @@
 <template>
 	<div class="wechat-message-container">
-		<el-card shadow="hover">
+		<el-card class="business-sheet" shadow="hover">
+			<template #header><BusinessHeading caption="Message center" :total="loading ? undefined : total" /></template>
 			<MobileRecordList :data="list" :loading="loading" row-key="id" filter-summary="当前筛选" data-mobile-view="wechat-message">
 			<template #filters>
 			<el-form :model="query" inline label-width="78px" class="mb15">
@@ -93,6 +94,7 @@
 </template>
 
 <script setup lang="ts">
+import BusinessHeading from '/@/components/businessHeading/index.vue';
 import { onMounted, reactive, ref } from 'vue';
 import { getWechatMessageDetail, getWechatMessageList } from '/@/api/wechatMessage';
 import { getWechatRobotGroupList } from '/@/api/wechatRobotGroup';

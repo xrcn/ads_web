@@ -1,0 +1,193 @@
+// 业务工作区使用共享的页头和数据面板，主题色仍由布局配置控制。
+.layout-container .layout-main {
+	background:
+		radial-gradient(ellipse 68% 300px at 75% 0%, var(--ads-grid), transparent),
+		var(--next-bg-main-color);
+
+	.business-sheet {
+		--el-card-border-color: var(--next-border-color-light);
+		> .el-card__header { padding: 0; border-bottom: 0; }
+	}
+	.business-sheet, .access-history {
+		box-shadow: 0 2px 5px #0c214409, 0 10px 30px #1939650a;
+		> .el-card__body { padding: 20px 22px 16px; }
+	}
+	.access-history > .el-card__header {
+		padding: 15px 22px;
+		background: linear-gradient(110deg, var(--ads-tint), transparent 60%), var(--el-bg-color);
+	}
+	.business-sheet .el-button--primary:not(.is-text, .is-link, .is-plain, .is-disabled) {
+		background-image: linear-gradient(115deg, #ffffff0a, #10256824);
+		box-shadow: 0 3px 7px color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+	}
+	.access-toolbar .el-form-item:first-child .el-input__prefix { color: var(--ads-ink); }
+	.vv-authorization-container .access-toolbar {
+		.el-form-item { margin-bottom: 0; }
+		.el-form-item__content:only-child { margin-top: 0; }
+	}
+	.el-form--inline:not(.el-dialog *, .el-drawer *) .el-form-item__label {
+		font-size: 13px;
+		color: var(--el-text-color-regular);
+	}
+	.el-form--inline:not(.el-dialog *, .el-drawer *) :is(.el-input__wrapper, .el-select__wrapper, .el-range-editor):not(:hover, :focus-within, .is-focused, .is-focus) {
+		background-color: var(--el-fill-color-lighter);
+	}
+}
+
+.layout-main .vv-customer-scope {
+	> .el-card:first-child {
+		background:
+			linear-gradient(100deg, #0c1e39, #102b5b 47%, transparent 78%),
+			url('/@/assets/business-core.svg') right center / auto 100% no-repeat,
+			#102c5c;
+		border-color: #224378;
+		> .el-card__body { padding: 14px 20px; }
+		.el-space__item:first-child { color: #ecf6ff; margin-right: 8px; }
+		.el-space__item:first-child span::before {
+			background: #56f0fc;
+			box-shadow: 0 0 10px #0ae2ff70;
+		}
+		.el-select__wrapper {
+			background: #071a35b3;
+			box-shadow: inset 0 0 0 1px #6096e675;
+			&:hover, &.is-focused { box-shadow: inset 0 0 0 1px #6bccff; }
+		}
+		.el-select__selected-item, .el-select__input, .el-select__caret { color: #edf5ff; }
+		.el-select__placeholder.is-transparent { color: #a7bcd7; }
+	}
+	> .el-card > .el-card__header > .header {
+		flex-wrap: wrap;
+		gap: 10px;
+		.summary { margin-right: auto; font-size: 13px; font-weight: 500; }
+	}
+}
+
+// 主列表的行和状态标签不穿透展开行里的子表。
+.layout-main :is(
+	.mobile-record-list[data-mobile-view] > .mobile-record-list__desktop,
+	.el-card__body
+) > .el-table {
+	--el-table-header-bg-color: color-mix(in srgb, var(--el-color-primary) 6%, var(--el-bg-color));
+	--el-table-header-text-color: var(--el-text-color-regular);
+	--el-table-border-color: var(--el-border-color-lighter);
+	--el-table-row-hover-bg-color: var(--ads-tint);
+	--el-table-current-row-bg-color: var(--ads-tint);
+
+	> .el-table__inner-wrapper {
+		> .el-table__header-wrapper > table > thead > tr > th {
+			font-size: 13px;
+			font-weight: 600;
+			padding-block: 10px;
+			letter-spacing: .02em;
+		}
+		> .el-table__body-wrapper .el-table__row:not(.el-table .el-table *):hover > td:first-child {
+			box-shadow: inset 3px 0 var(--el-color-primary);
+		}
+	}
+
+	.el-tag:is(.el-tag--success, .el-tag--info, .el-tag--warning, .el-tag--danger).el-tag--light:not(.is-closable, .el-table .el-table *, .el-table__expanded-cell *) {
+		--el-tag-bg-color: color-mix(in srgb, var(--el-tag-text-color) 9%, var(--el-bg-color));
+		--el-tag-border-color: color-mix(in srgb, var(--el-tag-text-color) 16%, var(--el-bg-color));
+		border-radius: 20px;
+		.el-tag__content {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			&::before {
+				content: '';
+				flex: 0 0 6px;
+				height: 6px;
+				border-radius: 50%;
+				background: currentColor;
+			}
+		}
+	}
+}
+.layout-main .business-sheet .el-button.is-text:not(.is-disabled) {
+	&.el-button--danger { color: var(--el-color-danger); }
+	&.el-button--success { color: var(--el-color-success); }
+}
+
+.layout-main .vv-authorization-container .el-table {
+	.el-table__cell { padding-block: 9px; }
+	.cell { padding-inline: 9px; }
+	// 平板样式会给每个固定列按钮附加上下边距，双操作行需要与其他列对齐。
+	.el-table-fixed-column--right .el-button { margin: 0 !important; font-size: 13px; }
+	.el-table-fixed-column--right .el-button + .el-button { margin-left: 12px !important; }
+	.el-table__row:hover .account-id { color: var(--ads-ink); }
+}
+.layout-container .layout-main .pagination-container {
+	padding: 15px 0 1px;
+	.el-pagination {
+		--el-pagination-font-size: 13px;
+		--el-pagination-button-bg-color: var(--el-fill-color-light);
+		.el-pagination__total { color: var(--el-text-color-secondary); }
+		.el-pager li, .btn-next, .btn-prev { border-radius: 7px; }
+		.el-pager li.is-active { box-shadow: 0 2px 5px var(--ads-grid); }
+	}
+}
+
+@media (min-width: 769px) {
+	.layout-main .pagination-container .el-pagination__sizes { margin-right: auto; }
+	.layout-main .pagination-container .el-pagination { justify-content: flex-end; }
+	.layout-main .pagination-container .el-pagination__total:first-child { margin-right: 12px; }
+}
+
+.el-dialog.access-dialog {
+	padding: 0;
+	overflow: hidden;
+	.el-dialog__header {
+		display: flex;
+		align-items: center;
+		margin: 0;
+		padding: 16px 56px 16px 22px;
+		gap: 12px;
+		background:
+			linear-gradient(105deg, #0c1e3b 28%, transparent),
+			repeating-linear-gradient(120deg, #6bafff12 0 1px, transparent 1px 14px),
+			linear-gradient(105deg, #102341, #123677);
+	}
+	.dialog-key {
+		width: 36px;
+		height: 36px;
+		border-radius: 10px;
+		color: #80edff;
+		background: #308cf638;
+		border: 1px solid #69cbff47;
+		font-size: 20px;
+	}
+	.el-dialog__title { color: #fff; font-size: 18px; }
+	.el-dialog__headerbtn {
+		top: 10px;
+		right: 8px;
+		.el-dialog__close { top: auto; right: auto; color: white; }
+		&:hover .el-dialog__close { background: #ffffff26 !important; color: white !important; }
+	}
+	.el-dialog__footer {
+		padding: 14px 22px;
+		background: var(--el-fill-color-lighter);
+		border-top: 1px solid var(--el-border-color-lighter);
+		.el-button { min-width: 84px; }
+	}
+}
+.el-overlay .el-overlay-dialog .el-dialog.access-dialog .el-dialog__body {
+	padding: 22px 24px !important;
+	max-height: calc(100dvh - 166px) !important;
+}
+
+@media (max-width: 768px) {
+	.layout-container .layout-main {
+		.vv-customer-scope > .el-card:first-child {
+			background: linear-gradient(115deg, #0c1e39, #123a78);
+			> .el-card__body { padding: 12px; }
+			.el-select { max-width: calc(100vw - 68px); }
+		}
+		.business-sheet, .access-history {
+			> .el-card__body { padding: 14px; }
+		}
+		.access-history > .el-card__header { padding: 13px 14px; }
+		.mobile-record-card { border: 1px solid var(--next-border-color-light); }
+		.mobile-record-card__title { color: var(--el-text-color-primary); font-weight: 600; }
+		.mobile-record-card__fields dt { font-size: 13px; }
+	}
+}

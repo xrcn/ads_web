@@ -1,6 +1,7 @@
 <template>
 	<div class="wechat-robot-group-container">
-		<el-card shadow="hover">
+		<el-card class="business-sheet" shadow="hover">
+			<template #header><BusinessHeading caption="WeChat groups" :total="loading ? undefined : total" /></template>
 			<MobileRecordList :data="list" :loading="loading" row-key="id" filter-summary="默认仅显示启用群 · 可筛选已归档" data-mobile-view="wechat-group">
 			<template #filters>
 			<el-form :model="query" inline label-width="92px" class="mb15">
@@ -81,7 +82,7 @@
 					</template>
 				</el-table-column>
 				<el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
-				<el-table-column label="操作" width="410" fixed="right">
+				<el-table-column label="操作" width="344" fixed="right">
 					<template #default="{ row }">
 						<el-button v-if="canViewRobotConfig" v-auth="'api/v1/system/wechatRobotGroup/configOverview'" text type="primary" @click="openRobotConfig(row)">配置</el-button>
 						<el-button v-auth="'api/v1/system/wechatRobotGroup/edit'" text type="primary" @click="openEdit(row)">编辑</el-button>
@@ -243,6 +244,7 @@
 </template>
 
 <script setup lang="ts">
+import BusinessHeading from '/@/components/businessHeading/index.vue';
 import { computed, reactive, ref, onActivated, onBeforeUnmount, onDeactivated, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import type { FormInstance, FormRules } from 'element-plus';

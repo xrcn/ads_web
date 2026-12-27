@@ -1,6 +1,7 @@
 <template>
 	<div class="wechat-robot-account-container">
-		<el-card shadow="hover">
+		<el-card class="business-sheet" shadow="hover">
+			<template #header><BusinessHeading caption="WeChat accounts" :total="loading ? undefined : total" /></template>
 			<MobileRecordList :data="list" :loading="loading" row-key="id" filter-summary="当前筛选" data-mobile-view="wechat-account">
 			<template #filters>
 			<el-form :model="query" inline label-width="80px" class="mb15">
@@ -148,6 +149,7 @@
 </template>
 
 <script setup lang="ts">
+import BusinessHeading from '/@/components/businessHeading/index.vue';
 import { reactive, ref, onMounted, getCurrentInstance } from 'vue';
 import type { FormInstance, FormRules } from 'element-plus';
 import { ElMessage, ElMessageBox } from 'element-plus';

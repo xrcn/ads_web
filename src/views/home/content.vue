@@ -319,8 +319,8 @@ onBeforeUnmount(() => { overviewRequestToken++; disposeCharts(); });
 	color: white;
 	border-color: transparent;
 	background:
-		repeating-radial-gradient(ellipse 135px 150px at 105% 135%, transparent 0 9px, #a7eeff29 10px, transparent 11px 16px),
-		linear-gradient(115deg, #143db3, #225cec 65%, #098db6) border-box;
+		repeating-radial-gradient(ellipse 85% 130% at 105% 145%, transparent 0 10px, #98f1ff3b 11px, transparent 12px 17px),
+		linear-gradient(117deg, #0a2352, #1542a7 65%, #0a91a7) border-box;
 	span, small { color: #e4f4ff; }
 	.el-icon { color: white; background: #ffffff26; }
 }
@@ -331,7 +331,19 @@ onBeforeUnmount(() => { overviewRequestToken++; disposeCharts(); });
 .panel-header {
 	min-height: 30px;
 	margin-bottom: 14px;
-	strong { font-size: 16px; }
+	strong {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		font-size: 16px;
+		&::before {
+			content: '';
+			width: 4px;
+			height: 15px;
+			border-radius: 2px;
+			background: linear-gradient(#32d6e5, var(--el-color-primary));
+		}
+	}
 	.el-button { font-size: 13px; }
 }
 .chart { width: 100%; height: 254px; }

@@ -1,6 +1,7 @@
 <template>
 	<div class="system-role-container">
-		<el-card shadow="hover">
+		<el-card class="business-sheet" shadow="hover">
+			<template #header><BusinessHeading caption="Role management" /></template>
 			<div class="system-user-search mb15">
         <el-form :inline="true">
           <el-form-item label="角色名称">
@@ -32,23 +33,23 @@
         row-key="id"
         default-expand-all
         :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">
-				<el-table-column prop="name" label="角色名称" show-overflow-tooltip></el-table-column>
-				<el-table-column prop="listOrder" label="排序" show-overflow-tooltip></el-table-column>
-				<el-table-column prop="userCnt" label="用户数量" align="center">
+				<el-table-column prop="name" label="角色名称" min-width="106" class-name="role-name" show-overflow-tooltip></el-table-column>
+				<el-table-column prop="listOrder" label="排序" width="56" align="center" show-overflow-tooltip></el-table-column>
+				<el-table-column prop="userCnt" label="用户数量" width="84" align="center">
 
 					<template #default="scope">
 						<el-link  type="primary" @click="onOpenUserList(scope.row)">{{scope.row.userCnt}}</el-link>
 					</template>
 				</el-table-column>
-				<el-table-column prop="status" label="角色状态" show-overflow-tooltip>
+				<el-table-column prop="status" label="角色状态" width="88" show-overflow-tooltip>
 					<template #default="scope">
 						<el-tag type="success" v-if="scope.row.status===1">启用</el-tag>
 						<el-tag type="info" v-else>禁用</el-tag>
 					</template>
 				</el-table-column>
 				<el-table-column prop="remark" label="角色描述" show-overflow-tooltip></el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" show-overflow-tooltip></el-table-column>
-				<el-table-column label="操作" width="220">
+        <el-table-column prop="createdAt" label="创建时间" min-width="161" show-overflow-tooltip></el-table-column>
+				<el-table-column label="操作" width="182" align="center">
 					<template #default="scope">
 						<el-button size="small" text type="primary" @click="onOpenEditRole(scope.row)"><el-icon><ele-EditPen /></el-icon>修改</el-button>
             <el-dropdown class="auth-action" @command="handleCommand">
@@ -63,7 +64,7 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-						<el-button size="small" text type="primary" @click="onRowDel(scope.row)"><el-icon><ele-DeleteFilled /></el-icon>删除</el-button>
+						<el-button size="small" text type="danger" @click="onRowDel(scope.row)"><el-icon><ele-DeleteFilled /></el-icon>删除</el-button>
 					</template>
 				</el-table-column>
 			</el-table></template><template #default="{ row }"><div class="mobile-record-card__header"><h3 class="mobile-record-card__title">{{ row.name }}</h3><el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '启用' : '禁用' }}</el-tag></div><dl class="mobile-record-card__fields"><div><dt>排序</dt><dd>{{ row.listOrder }}</dd></div><div><dt>用户数量</dt><dd><el-link type="primary" @click="onOpenUserList(row)">{{ row.userCnt }}</el-link></dd></div><div><dt>角色描述</dt><dd>{{ row.remark || '-' }}</dd></div></dl><details class="mobile-record-card__details"><summary>查看完整信息</summary><dl class="mobile-record-card__fields"><div><dt>创建时间</dt><dd>{{ row.createdAt || '-' }}</dd></div></dl></details><div class="mobile-record-card__actions"><el-button type="primary" @click="onOpenEditRole(row)">修改</el-button><el-dropdown @command="handleCommand"><el-button>授权</el-button><template #dropdown><el-dropdown-menu><el-dropdown-item :command="'resource_'+row.id">资源权限</el-dropdown-item><el-dropdown-item :command="'data_'+row.id">数据权限</el-dropdown-item><el-dropdown-item :command="'user_'+row.id">用户授权</el-dropdown-item></el-dropdown-menu></template></el-dropdown><el-button type="danger" @click="onRowDel(row)">删除</el-button></div></template></MobileRecordList>
@@ -78,6 +79,7 @@
 </template>
 
 <script setup lang="ts">
+import BusinessHeading from '/@/components/businessHeading/index.vue';
 import {toRefs, reactive, onMounted, ref, defineComponent, toRaw, getCurrentInstance, watch} from 'vue';
 import { ElMessageBox, ElMessage,ElLoading } from 'element-plus';
 import EditRole from '/@/views/system/role/component/editRole.vue';
@@ -268,11 +270,15 @@ const setRoleUser = (ids:any)=>{
 }
 </script>
 <style scoped lang="scss">
+.system-role-container :deep(td.role-name) {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
 .auth-action{
   margin:6px 8px 0 8px;
   .el-dropdown-link {
     cursor: pointer;
-    color: var(--el-color-primary);
+    color: var(--ads-ink);
     font-size: 12px;
     display: flex;
     align-items: center;

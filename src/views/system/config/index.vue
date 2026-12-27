@@ -1,6 +1,7 @@
 <template>
   <div class="system-dic-container" >
-    <el-card shadow="hover" >
+    <el-card class="business-sheet" shadow="hover">
+      <template #header><BusinessHeading caption="System configuration" :total="tableData.total" /></template>
       <div class="system-user-search mb15"  >
         <el-form :model="tableData.param" ref="queryRef" :inline="true" label-width="68px">
           <el-form-item label="参数名称" prop="configName">
@@ -100,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+import BusinessHeading from '/@/components/businessHeading/index.vue';
 import {toRefs,reactive,onMounted,ref,defineComponent,unref,getCurrentInstance} from 'vue';
 import { ElMessageBox, ElMessage,FormInstance} from 'element-plus';
 import EditConfig from '/@/views/system/config/component/editConfig.vue';

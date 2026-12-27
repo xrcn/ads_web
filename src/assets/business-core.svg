@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 140" fill="none">
+  <defs>
+    <linearGradient id="trace">
+      <stop stop-color="#2877ff" stop-opacity="0"/>
+      <stop offset=".54" stop-color="#5398ff"/>
+      <stop offset=".78" stop-color="#6bffff"/>
+      <stop offset="1" stop-color="#459dff" stop-opacity=".38"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#2461ee"/>
+      <stop offset=".07" stop-color="#6bc6ff"/>
+      <stop offset=".28" stop-color="#2449cc"/>
+      <stop offset=".49" stop-color="#417aff"/>
+      <stop offset=".5" stop-color="#c4ffff"/>
+      <stop offset=".54" stop-color="#07c6fa"/>
+      <stop offset=".9" stop-color="#1375ee"/>
+      <stop offset="1" stop-color="#54edff"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#b7fcff"/>
+      <stop offset=".3" stop-color="#539fff"/>
+      <stop offset=".62" stop-color="#3359ed"/>
+      <stop offset="1" stop-color="#0ef1ff"/>
+    </linearGradient>
+    <radialGradient id="aura">
+      <stop stop-color="#09e6ff" stop-opacity=".58"/>
+      <stop offset=".6" stop-color="#006aff" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#0451ed" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="mesh" width="72" height="36" patternUnits="userSpaceOnUse">
+      <path d="M0 0 72 36M72 0 0 36" stroke="#66baff" stroke-opacity=".18" stroke-width=".8"/>
+      <circle cx="36" cy="18" r="1" fill="#70ceff" opacity=".6"/>
+    </pattern>
+    <filter id="bloom" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <path id="board" d="m-80-3 74-37q6-3 12 0l74 37q6 3 0 6L6 40q-6 3-12 0L-80 3q-6-3 0-6Z"/>
+    <g id="layer">
+      <path d="M-83 0v8q0 2 3 4l74 37q6 3 12 0l74-37q3-2 3-4V0Z" fill="url(#edge)"/>
+      <use href="#board" fill="#092866" stroke="url(#edge)" stroke-width="2"/>
+      <use href="#board" transform="scale(.87)" stroke="#56ceff" stroke-opacity=".7" stroke-dasharray="2 5"/>
+      <path d="m-66 12 18 9m89 4 18-9" stroke="#d6ffff" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g id="node">
+      <path d="m-14 0 14-7 14 7-14 7Z" fill="#2869ff" stroke="#3fbfff"/>
+      <path d="m-6 0 6-3 6 3-6 3Z" fill="#bcffff"/>
+    </g>
+    <g id="pulse">
+      <circle r="7" fill="#1af0ff" filter="url(#bloom)"/>
+      <circle r="2.4" fill="#c0ffff"/>
+    </g>
+  </defs>
+  <path fill="url(#mesh)" d="M0 0h640v140H0z"/>
+  <ellipse cx="430" cy="80" rx="210" ry="126" fill="url(#aura)"/>
+  <g stroke="url(#trace)" stroke-linejoin="round">
+    <path d="M0 110h200l54-27h97l31-16M0 80h160l52-26h88l66 33M42 138h127l78-39h79l63-32M35 15h120l56 28h116l54 27M142 0l65 32h111l50 25M123 141l123-61h90l29-15M237 142l83-42h44l21-11M468 50l67-34h42l38-19M477 58l67-33h75l32-16M484 72l65-33h62l32 16M478 90l64-32h60l47-23M490 81l87 44h34l38 19M503 75l77 39h27l41-21M457 98l88 44M501 94l32 16h26l60 30" opacity=".7"/>
+    <path d="M58 95h111l59-30h77l48 24M308 2l62 31h31l23 11M481 68l70-35h35l63-31M464 88l85 43h56l44-22" stroke-width="2"/>
+  </g>
+  <g opacity=".9">
+    <use href="#node" x="228" y="65"/><use href="#node" x="318" y="32"/>
+    <use href="#node" x="602" y="58"/><use href="#node" x="320" y="100"/>
+    <use href="#pulse" x="169" y="95"/><use href="#pulse" x="282" y="65"/>
+    <use href="#pulse" x="370" y="33"/><use href="#pulse" x="551" y="33"/>
+    <use href="#pulse" x="562" y="118"/><use href="#pulse" x="614" y="48"/>
+  </g>
+  <g transform="translate(432 83)">
+    <use href="#board" transform="scale(1.52)" stroke="#65cfff" opacity=".6"/>
+    <use href="#board" transform="scale(1.32)" stroke="#4eceff" stroke-width="2" stroke-dasharray="2 9"/>
+    <use href="#layer" opacity=".92"/>
+    <use href="#board" y="-8" stroke="#00eaff" stroke-width="6" filter="url(#bloom)"/>
+    <use href="#layer" y="-17"/>
+    <use href="#board" y="-27" stroke="#01edff" stroke-width="6" filter="url(#bloom)"/>
+    <g transform="translate(0 -34)">
+      <use href="#layer"/>
+      <use href="#board" fill="url(#face)" stroke="#98f6ff" stroke-width="1.4"/>
+      <use href="#board" transform="scale(.85)" stroke="white" opacity=".5"/>
+      <path d="M-65 0 0-33 65 0 0 33Z" fill="#143db3" opacity=".38"/>
+      <path d="M-31-6 0-22 31-6 0 10Z" fill="#d5ffff"/>
+      <path d="M-31-2 0 14 31-2v6L0 20-31 4Z" fill="#7fffff"/>
+      <path d="m-16-6 16-8 16 8L0 2Z" fill="#3385f8"/>
+      <use href="#pulse" x="-75" y="5"/><use href="#pulse" x="79" y="-2"/>
+    </g>
+  </g>
+</svg>
