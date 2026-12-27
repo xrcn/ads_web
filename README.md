@@ -40,7 +40,7 @@ Vite 环境变量影响构建产物；调整生产变量需要重新构建。不
 
 当前 scripts 只有 `dev`、`build`、`lint-fix`，没有自动化 test 或独立 typecheck script。
 
-- Vue、TypeScript、API、样式或 Vite 配置修改按规则在闭包末运行一次 `npm run build`，关键交互另做浏览器验收。
+- 按 [AGENTS.md 的验证边界](./AGENTS.md#验证边界)选择检查。纯文案或局部样式按影响验证，涉及编译的改动在本批稳定后构建一次，关键交互另做浏览器验收。
 - Markdown 修改不运行 build；`lint-fix` 会改写源码，不作为只读检查。
 - 可视化控制台使用专用验证和静态发布流程，不混用 Vue 整站发布。
 - 本地构建不证明生产页面、登录态、供应商或真实微信群行为。
