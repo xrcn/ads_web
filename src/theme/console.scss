@@ -32,13 +32,6 @@ html[data-theme='dark'] {
 	--ads-ink: color-mix(in srgb, var(--el-color-primary) 50%, #e4faff);
 	--ads-tint: color-mix(in srgb, var(--el-color-primary) 19%, var(--el-bg-color));
 	--ads-lift: 0 6px 20px #020a181c;
-	--el-text-color-secondary: #9fb3cd;
-	--el-color-success: #37cba5;
-	--el-color-warning: #ffb352;
-	--el-color-danger: #ff7285;
-	--el-color-info: #9dafc9;
-	--el-color-primary-light-8: #203957 !important;
-	--el-mask-color: #040e20bf;
 	--el-overlay-color-lighter: #020b1f99;
 }
 
@@ -170,7 +163,7 @@ body, #app {
 
 .el-button--primary:is(.is-text, .is-link, .is-plain):not(.is-disabled) {
 	color: var(--ads-ink);
-	&.is-plain:hover { color: white; }
+	html:not([data-theme="dark"]) &.is-plain:hover { color: white; }
 }
 .el-tag:not(.is-round) { border-radius: 5px; }
 .el-tag--primary.el-tag--light { color: var(--ads-ink); }
@@ -287,16 +280,19 @@ body, #app {
 	}
 	.layout-navbars-breadcrumb-index .layout-navbars-breadcrumb-user {
 		padding-right: 6px !important;
-		.layout-navbars-breadcrumb-user-icon {
-			width: clamp(28px, 8vw, 36px);
+		.color-mode-toggle, .layout-navbars-breadcrumb-user-icon {
+			width: clamp(27px, 7.5vw, 36px);
 			justify-content: center;
 			padding: 0;
 			margin-right: 0 !important;
 		}
 		.layout-navbars-breadcrumb-user-link {
-			max-width: min(26vw, 100vw - 246px);
+			max-width: min(26vw, 100vw - 262px);
 			overflow: hidden;
 			&-photo, .el-icon { flex-shrink: 0; }
+			@media (max-width: 354px) {
+				.account-name { position: absolute; width: 1px; clip-path: inset(50%); }
+			}
 		}
 	}
 	.mobile-record-list__filter-toggle > span { min-width: 0; gap: 6px; }

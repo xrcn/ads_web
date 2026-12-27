@@ -158,6 +158,8 @@ export default {
 		fourIsFooter: '开启 Footer',
 		fourIsGrayscale: '灰色模式',
 		fourIsInvert: '色弱模式',
+		switchToLight: '切换到浅色模式',
+		switchToDark: '切换到深色模式',
 		fourIsDark: '深色模式',
 		fourIsWartermark: '开启水印',
 		fourWartermarkText: '水印文案',

@@ -1,8 +1,9 @@
 /* 深色模式样式
 ------------------------------- */
-[data-theme='dark'] {
+html[data-theme='dark'] {
 	// 变量(自定义时，只需修改这里的值)
 	--next-bg-main: #081224;
+	--ads-bar-background: linear-gradient(115deg, #122d52, var(--next-color-disabled));
 	--next-color-white: #ffffff;
 	--next-color-disabled: #101f35;
 	--next-color-bar: #ebf3ff;
@@ -65,31 +66,92 @@
 	--el-color-warning-light-9: #292218;
 	--el-color-danger-light-9: #2b1d1d;
 	--el-color-info-light-9: #202121;
-	--el-color-primary-light-8: #1d3043;
+	--el-color-primary-light-8: #203957 !important;
 	--el-color-success-light-8: #25371c;
 	--el-color-warning-light-8: #3e301c;
 	--el-color-info-light-8: #2d2d2f;
 	--el-color-danger-light-8: #412626;
 
-	// button
-	.el-button {
-		&:hover {
-			border-color: var(--next-border-color) !important;
+	--el-fill-color-extra-light: #162942;
+	--el-border-color-darker: #486689;
+	--el-border-color-dark: #38526f;
+	--el-disabled-text-color: #899fbd;
+	--el-disabled-border-color: var(--next-border-black);
+	--el-bg-color-page: var(--next-bg-main);
+	--el-text-color-secondary: #9fb3cd;
+	--el-color-success: #37cba5;
+	--el-color-warning: #ffb352;
+	--el-color-danger: #ff7285;
+	--el-color-info: #9dafc9;
+
+	// 深色下的实心语义按钮是亮底，文本按钮与朴素按钮则沿用语义色。
+	@each $type in primary, success, warning, danger, info {
+		$color: var(--el-color-#{$type});
+		$ink: $color;
+		$on-solid: var(--next-bg-main);
+		@if $type == primary {
+			$ink: var(--ads-ink);
+			$on-solid: #fff;
 		}
-	}
-	.el-button--primary,
-	.el-button--info,
-	.el-button--danger,
-	.el-button--success,
-	.el-button--warning {
-		--el-button-text-color: var(--next-color-white) !important;
-		--el-button-hover-text-color: var(--next-color-white) !important;
-		--el-button-disabled-text-color: var(--next-color-white) !important;
-		&:hover {
-			border-color: var(--el-button-hover-border-color, var(--el-button-hover-bg-color)) !important;
+		.el-button--#{$type} {
+			--el-button-text-color: #{$on-solid};
+			--el-button-hover-text-color: #{$on-solid};
+			--el-button-active-text-color: #{$on-solid};
+			--el-button-hover-bg-color: color-mix(in srgb, #{$color} 90%, #fff);
+			--el-button-hover-border-color: var(--el-button-hover-bg-color);
+			--el-button-active-bg-color: color-mix(in srgb, #{$color} 90%, #09182e);
+			--el-button-active-border-color: var(--el-button-active-bg-color);
+			&:is(.is-link, .is-text, .is-plain) {
+				--el-button-text-color: #{$ink};
+				--el-button-hover-text-color: #{$ink};
+				--el-button-active-text-color: #{$ink};
+			}
+			&.is-plain {
+				--el-button-bg-color: color-mix(in srgb, #{$color} 12%, var(--el-bg-color));
+				--el-button-border-color: color-mix(in srgb, #{$color} 36%, var(--el-bg-color));
+				--el-button-hover-bg-color: color-mix(in srgb, #{$color} 22%, var(--el-bg-color));
+				--el-button-hover-border-color: #{$ink};
+			}
+			&.is-disabled {
+				--el-button-disabled-text-color: var(--el-disabled-text-color);
+				--el-button-disabled-bg-color: var(--el-fill-color-light);
+				--el-button-disabled-border-color: var(--el-border-color);
+			}
 		}
+		.el-link--#{$type}:not(.is-disabled) { --el-link-text-color: #{$ink}; }
+		.el-tag--#{$type}.el-tag--dark { --el-tag-text-color: #{$on-solid}; }
 	}
 
+	.el-select-dropdown__item.is-selected,
+	.el-tabs__item:hover,
+	.el-checkbox__input.is-checked + .el-checkbox__label,
+	.el-radio__input.is-checked + .el-radio__label,
+	.el-switch__label.is-active,
+	.el-date-table td.today:not(.current, .start-date, .end-date) .el-date-table-cell__text,
+	.el-dropdown-menu__item:not(.is-disabled):focus,
+	.mobile-record-card__details summary,
+	.directory .metric:nth-child(2) b,
+	.directory .person .el-avatar,
+	.room-rank-card .score,
+	.distribution .download a,
+	.template-media a,
+	.wechat-robot-config-container .anchor-slot strong {
+		color: var(--ads-ink);
+	}
+	.el-select-dropdown__item.is-selected { background-color: var(--ads-tint); }
+	.el-table { --el-table-fixed-box-shadow: 0 0 12px #020a18a6; }
+	.el-switch__core .el-switch__action { background: #e3edff; }
+	.el-date-table td:is(.current, .start-date, .end-date) .el-date-table-cell__text { color: #fff; }
+	.el-empty {
+		--el-empty-fill-color-2: #1b3352;
+		--el-empty-fill-color-3: #294465;
+		--el-empty-fill-color-4: #385371;
+		--el-empty-fill-color-5: #223c5a;
+		--el-empty-fill-color-6: #284463;
+		--el-empty-fill-color-7: #1b3455;
+		--el-empty-fill-color-8: #284365;
+		--el-empty-fill-color-9: #20354f;
+	}
 	// drawer
 	.el-divider__text {
 		background-color: var(--el-color-white) !important;
@@ -176,12 +238,12 @@
 	}
 
 	// pagination
-	.el-pagination.is-background .el-pager li:not(.disabled).active {
+	.el-pagination.is-background .el-pager li.is-active {
 		color: var(--next-color-white) !important;
 	}
 	.el-pagination.is-background .btn-next,
 	.el-pagination.is-background .btn-prev,
-	.el-pagination.is-background .el-pager li {
+	.el-pagination.is-background .el-pager li:not(.is-active) {
 		background-color: var(--next-bg-color);
 	}
 

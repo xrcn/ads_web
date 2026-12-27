@@ -1,8 +1,9 @@
 <template>
-  <div class="login-container mobile-login-shell" :style="loginContainerStyle">
+  <div class="login-container mobile-login-shell" :class="{ 'is-light': !getThemeConfig.isIsDark }" :style="loginContainerStyle">
     <header class="login-icon-group-title">
       <img :src="maple" alt="" />
       <span>{{ getThemeConfig.globalTitle }}</span>
+      <ColorModeToggle class="login-mode" />
     </header>
     <main class="login-content-out">
       <div class="login-art" aria-hidden="true">
@@ -38,6 +39,7 @@ import { computed, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useThemeConfig } from '/@/stores/themeConfig';
 import maple from '/@/assets/maple-prism.svg';
+import ColorModeToggle from '/@/components/colorModeToggle/index.vue';
 import { NextLoading } from '/@/utils/loading';
 import Account from '/@/views/login/component/account.vue';
 
@@ -77,6 +79,7 @@ onMounted(() => {
   }
 }
 .login-icon-group-title {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -84,6 +87,15 @@ onMounted(() => {
   font-size: 21px;
   font-weight: 650;
   letter-spacing: .12em;
+  .login-mode {
+    position: absolute;
+    right: 6vw;
+    border-radius: 50%;
+    border: 1px solid #92bcf340;
+    background: #639ee51c;
+    color: inherit;
+    &:hover { background: #639ee541; }
+  }
   img { width: 40px; }
 }
 .login-content-out {
@@ -155,6 +167,41 @@ onMounted(() => {
   font-size: 12px;
   line-height: 1.9;
   color: #94acc9;
+}
+.login-container.is-light {
+  color: #112950;
+  background:
+    radial-gradient(ellipse at 15% 65%, #c7e3ff, transparent 54%),
+    radial-gradient(ellipse at 94% 2%, #dceaff, transparent 54%), #f2f7ff;
+  &::before {
+    background:
+      linear-gradient(90deg, #2a79de14 1px, transparent 1px) center / 44px 44px,
+      linear-gradient(#2a79de14 1px, transparent 1px) center / 44px 44px;
+  }
+  .login-art {
+    color: #1373d9a6;
+    background: radial-gradient(closest-side, #81bfff80, transparent);
+    svg path[stroke] { stroke: #007faf; }
+    svg g { fill: #006cd4; }
+  }
+  .login-content {
+    background: #ffffffed;
+    border-color: #cfdef5;
+    box-shadow: 0 20px 60px #18468a1c;
+  }
+  .login-kicker { color: #145fc3; }
+  .login-footer { color: #526582; }
+  :deep(.el-input) {
+    --el-input-bg-color: #f8fbff;
+    --el-input-border-color: #bbcde3;
+    --el-input-hover-border-color: #6499d6;
+    --el-input-focus-border-color: #2366ce;
+    --el-input-text-color: #14243e;
+    --el-input-icon-color: #537092;
+    --el-input-placeholder-color: #617693;
+    input { caret-color: #165fc1; }
+  }
+  :deep(.el-form-item__error) { color: var(--el-color-danger); }
 }
 @media (max-width: 880px) {
   .login-art { display: none; }

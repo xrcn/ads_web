@@ -21,7 +21,7 @@ export const useThemeConfig = defineStore('themeConfig', {
 			// 默认 primary 主题颜色
 			primary: '#2563EB',
 			// 是否开启深色模式
-			isIsDark: false,
+			isIsDark: true,
 
 			/**
 			 * 菜单 / 顶栏
@@ -139,6 +139,12 @@ export const useThemeConfig = defineStore('themeConfig', {
 		},
 	}),
 	actions: {
+		setColorMode(dark: boolean) {
+			const mode = dark ? 'dark' : 'light';
+			this.themeConfig.isIsDark = dark;
+			document.documentElement.dataset.theme = mode;
+			localStorage.setItem('ads-color-mode', mode);
+		},
 		setThemeConfig(data: ThemeConfigState) {
 			this.themeConfig = data;
 		},

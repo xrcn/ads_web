@@ -158,6 +158,8 @@ export default {
 		fourIsFooter: 'Open footer',
 		fourIsGrayscale: 'Grey model',
 		fourIsInvert: 'Color weak mode',
+		switchToLight: 'Switch to light mode',
+		switchToDark: 'Switch to dark mode',
 		fourIsDark: 'Dark Mode',
 		fourIsWartermark: 'Turn on watermark',
 		fourWartermarkText: 'Watermark copy',

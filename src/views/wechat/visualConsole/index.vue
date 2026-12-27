@@ -6,7 +6,7 @@
 			class="console-frame"
 			:src="consoleSrc"
 			title="微信 API 可视化控制台"
-			@load="sendBootstrap"
+			@load="sendBootstrap(); syncConsoleTheme()"
 			@error="loadFailed = true"
 		/>
 		<el-result v-else icon="error" title="控制台加载失败">
@@ -18,14 +18,23 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Session } from '/@/utils/storage';
+import { useThemeConfig } from '/@/stores/themeConfig';
 
 const frameRef = ref<HTMLIFrameElement>();
 const loadFailed = ref(false);
 const consoleUrl = new URL(`${import.meta.env.BASE_URL}wechat-visual-console/index.html`, window.location.origin);
-consoleUrl.searchParams.set('v', '20260829-mobile-responsive');
+consoleUrl.searchParams.set('v', '20261227-color-mode');
 const consoleSrc = consoleUrl.toString();
+
+const settings = useThemeConfig();
+// 只同步同源文档的样式，保留当前面板、未提交的输入和原有握手。
+function syncConsoleTheme() {
+	const root = frameRef.value?.contentDocument?.documentElement;
+	if (root) root.dataset.theme = settings.themeConfig.isIsDark ? 'dark' : 'light';
+}
+watch(() => settings.themeConfig.isIsDark, syncConsoleTheme);
 
 function sendBootstrap() {
 	frameRef.value?.contentWindow?.postMessage(
@@ -56,7 +65,7 @@ onUnmounted(() => window.removeEventListener('message', onFrameMessage));
 .wechat-visual-console-page {
 	min-height: 640px;
 	height: calc(100vh - 105px);
-	background: #071321;
+	background: var(--el-bg-color-page);
 }
 
 .console-frame {

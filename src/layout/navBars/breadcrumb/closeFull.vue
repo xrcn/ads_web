@@ -37,14 +37,14 @@ const onCloseFullscreen = () => {
 			position: absolute;
 			left: 10px;
 			top: 35px;
-			color: #333333;
+			color: var(--el-text-color-primary);
 			transition: all 0.3s ease;
 		}
 	}
 	&:hover {
 		transition: all 0.3s ease;
 		:deep(i) {
-			color: var(--el-color-primary);
+			color: var(--ads-ink);
 			transition: all 0.3s ease;
 		}
 	}

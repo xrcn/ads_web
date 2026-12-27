@@ -4,7 +4,7 @@
     <el-dialog v-model="isShowDialog" width="800px" :close-on-click-modal="false" :destroy-on-close="true">
       <template #header>
         <div v-drag="['.system-sysNotice-edit .el-dialog', '.system-sysNotice-edit .el-dialog__header']">
-          <span style="font-weight: 500;font-size: 18px;color: rgb(31 34 37);"> {{
+          <span style="font-weight: 500;font-size: 18px;color: var(--el-text-color-primary);"> {{
               (!formData.id || formData.id == 0 ? '发送' : '修改') + title
             }} </span>
         </div>

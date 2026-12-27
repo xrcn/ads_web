@@ -30,6 +30,7 @@ export default defineComponent({
 		const stores = useTagsViewRoutes();
 		const storesThemeConfig = useThemeConfig();
 		const { themeConfig } = storeToRefs(storesThemeConfig);
+		themeConfig.value.isIsDark = document.documentElement.dataset.theme !== 'light';
 		const state = reactive({
 			i18nLocale: null,
 		});
@@ -46,6 +47,8 @@ export default defineComponent({
 			return {
 				...storesThemeConfig.themeConfig, // 先用默认值兜底，旧缓存缺的字段不再变 undefined
 				...cacheThemeConfig,
+				// 旧布局会自动保存浅色，不能据此判断用户是否手动选择了浅色。
+				isIsDark: themeConfig.value.isIsDark,
 				globalTitle: '倚栏听枫',
 				globalViceTitle: '倚栏听枫',
 				wartermarkText: '倚栏听枫',

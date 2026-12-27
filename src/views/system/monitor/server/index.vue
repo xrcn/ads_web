@@ -242,7 +242,8 @@
 </template>
 
 <script lang="ts">
-import {defineComponent, getCurrentInstance, onMounted, reactive, toRefs} from 'vue';
+import {defineComponent, getCurrentInstance, onMounted, reactive, toRefs, watch} from 'vue';
+import { useThemeConfig } from '/@/stores/themeConfig';
 import * as echarts from 'echarts';
 import 'echarts-wordcloud';
 import {getSysInfo} from "/@/api/system/monitor/server";
@@ -261,6 +262,28 @@ export default defineComponent({
 
     let myChart1: any;
     let myChart2: any;
+    const settings = useThemeConfig();
+    // 只合并仪表盘配色，不重建实例或重新发起监控请求。
+    const applyGaugeColors = () => {
+      const colors = getComputedStyle(document.documentElement);
+      const text = colors.getPropertyValue('--el-text-color-primary').trim();
+      const scale = colors.getPropertyValue('--el-text-color-secondary').trim();
+      const accent = settings.themeConfig.isIsDark ? '#80c7ff' : '#2155bd';
+      for (const chart of [myChart1, myChart2]) {
+        chart?.setOption({
+          series: [{
+            title: { color: text },
+            splitNumber: 4,
+            splitLine: { length: 7 },
+            axisTick: { length: 3 },
+            axisLabel: { color: scale, distance: 7, fontSize: 11 },
+            detail: { color: accent },
+            pointer: { itemStyle: { color: accent } },
+          }],
+        });
+      }
+    };
+    watch(() => settings.themeConfig.isIsDark, applyGaugeColors, { flush: 'post' });
 
     function setOptChart1(value: number) {
       myChart1.setOption({
@@ -304,7 +327,7 @@ export default defineComponent({
               'show': true,             		//控制表盘title(今日预计用电量)字体是否显示
               'fontSize': 14,           		//控制表盘title(今日预计用电量)字体大小
               // 'color': 'red',           		//控制表盘title(今日预计用电量)字体颜色
-              'offsetCenter': [0, '40%'],    //设置表盘title(今日预计用电量)位置
+              'offsetCenter': [0, '69%'],    //设置表盘title(今日预计用电量)位置
             },
             axisLine: {
               show: true,
@@ -320,9 +343,8 @@ export default defineComponent({
             detail: {
               valueAnimation: true,
               formatter: '{value}%',
-              fontSize: 36,
-              color: 'red',
-              offsetCenter: ['0', '80%'],    //表盘数据(30%)位置
+              fontSize: 22,
+              offsetCenter: [0, '103%'],    //表盘数据(30%)位置
             },
             // data: [
             // 	{
@@ -353,7 +375,7 @@ export default defineComponent({
               'show': true,             		//控制表盘title(今日预计用电量)字体是否显示
               'fontSize': 14,           		//控制表盘title(今日预计用电量)字体大小
               // 'color': 'red',           		//控制表盘title(今日预计用电量)字体颜色
-              'offsetCenter': [0, '40%'],    //设置表盘title(今日预计用电量)位置
+              'offsetCenter': [0, '69%'],    //设置表盘title(今日预计用电量)位置
             },
             axisLine: {
               show: true,
@@ -369,9 +391,8 @@ export default defineComponent({
             detail: {
               valueAnimation: true,
               formatter: '{value}%',
-              fontSize: 36,
-              color: 'red',
-              offsetCenter: ['0', '80%'],    //表盘数据(30%)位置
+              fontSize: 22,
+              offsetCenter: [0, '103%'],    //表盘数据(30%)位置
             },
             // data: [
             // 	{
@@ -391,6 +412,7 @@ export default defineComponent({
     onMounted(() => {
       initChartCPU();
       initChartRAM();
+      applyGaugeColors();
     });
 
 

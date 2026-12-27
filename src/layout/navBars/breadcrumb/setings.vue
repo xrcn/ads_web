@@ -20,7 +20,7 @@
 				<div class="layout-breadcrumb-seting-bar-flex mt15">
 					<div class="layout-breadcrumb-seting-bar-flex-label">{{ $t('message.layout.fourIsDark') }}</div>
 					<div class="layout-breadcrumb-seting-bar-flex-value">
-						<el-switch v-model="getThemeConfig.isIsDark" size="small" @change="onAddDarkChange"></el-switch>
+						<el-switch v-model="getThemeConfig.isIsDark" :aria-label="$t('message.layout.fourIsDark')" size="small" @change="onAddDarkChange"></el-switch>
 					</div>
 				</div>
 
@@ -476,7 +476,7 @@ const setGraduaFun = (el: string, bool: boolean, color: string) => {
     let els = document.querySelector(el);
     if (!els) return false;
     document.documentElement.style.setProperty('--el-menu-bg-color', document.documentElement.style.getPropertyValue('--next-bg-menuBar'));
-    if (bool) els.setAttribute('style', `background:linear-gradient(to bottom left , ${color}, ${getLightColor(color, 0.6)}) !important;`);
+    if (bool) els.setAttribute('style', `background:var(--ads-bar-background, linear-gradient(to bottom left , ${color}, ${getLightColor(color, 0.6)})) !important;`);
     else els.setAttribute('style', ``);
     setLocalThemeConfig();
   }, 200);
@@ -533,9 +533,7 @@ const onAddFilterChange = (attr: string) => {
 };
 // 4、界面显示 --> 深色模式
 const onAddDarkChange = () => {
-  const body = document.documentElement as HTMLElement;
-  if (getThemeConfig.value.isIsDark) body.setAttribute('data-theme', 'dark');
-  else body.setAttribute('data-theme', '');
+  storesThemeConfig.setColorMode(getThemeConfig.value.isIsDark);
 };
 // 4、界面显示 --> 开启水印
 const onWartermarkChange = () => {
@@ -633,8 +631,6 @@ onMounted(() => {
       if (getThemeConfig.value.isGrayscale) onAddFilterChange('grayscale');
       // 色弱模式
       if (getThemeConfig.value.isInvert) onAddFilterChange('invert');
-      // 深色模式
-      if (getThemeConfig.value.isIsDark) onAddDarkChange();
       // 开启水印
       onWartermarkChange();
       // 语言国际化

@@ -29,6 +29,7 @@
 				<ele-Search />
 			</el-icon>
 		</div>
+		<ColorModeToggle />
 		<div class="layout-navbars-breadcrumb-user-icon" @click="onLayoutSetingClick">
 			<i class="icon-skin iconfont" :title="$t('message.user.title3')"></i>
 		</div>
@@ -81,6 +82,7 @@ import {ref, getCurrentInstance, computed, reactive, toRefs, onMounted, defineCo
 import { useRoute,useRouter } from 'vue-router';
 import {ElMessageBox, ElMessage, ElNotification} from 'element-plus';
 import screenfull from 'screenfull';
+import ColorModeToggle from '/@/components/colorModeToggle/index.vue';
 import maple from '/@/assets/maple-prism.svg';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
