@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="ice" x1="42" y1="5" x2="82" y2="93" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#92ffff"/>
+      <stop offset=".48" stop-color="#26caff"/>
+      <stop offset="1" stop-color="#2953e9"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="30" y1="35" x2="92" y2="85" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3eeaff"/>
+      <stop offset=".6" stop-color="#3684ff"/>
+      <stop offset="1" stop-color="#4941e1"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#blue)" d="M60 3 72 27 86 20 78 55 96 38 99 48 117 45 110 64 117 67 85 89 89 99 63 94 62 117H57L58 94 31 99 35 89 3 67 10 64 3 45 21 48 24 38 42 55 34 20 48 27Z"/>
+  <path fill="url(#ice)" d="M60 3 72 27 60 87 48 27ZM3 45 42 55 60 87ZM60 87 78 55 117 45Z"/>
+  <path fill="#ceffff" opacity=".66" d="M60 3V58L48 27ZM24 38 42 55 21 48ZM96 38 99 48 78 55Z"/>
+  <path fill="#0753be" opacity=".75" d="M60 87 34 20 48 27ZM60 87 78 55 86 20 72 27ZM3 45 10 64 35 72ZM60 87 110 64 117 67Z"/>
+  <path fill="#52caff" d="M3 67 35 89 60 87 35 72ZM60 87 85 89 117 67Z"/>
+  <path fill="#6aeaff" d="M57 117 60 64 63 94 62 117Z"/>
+  <path stroke="#d3feff" stroke-width=".7" stroke-linejoin="round" opacity=".6" d="M60 3V87L3 45M34 20 60 87 86 20M117 45 60 87 3 67M117 67 60 87 31 99M60 87 89 99"/>
+</svg>

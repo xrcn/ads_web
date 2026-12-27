@@ -1,10 +1,10 @@
 <template>
 	<div class="layout-logo" v-if="setShowLogo" @click="onThemeConfigChange">
-		<img :src="logoMini" class="layout-logo-medium-img" />
+		<img :src="logoMini" class="layout-logo-medium-img" alt="" />
 		<span>{{ themeConfig.globalTitle }}</span>
 	</div>
 	<div class="layout-logo-size" v-else @click="onThemeConfigChange">
-		<img :src="logoMini" class="layout-logo-size-img" />
+		<img :src="logoMini" class="layout-logo-size-img" :alt="themeConfig.globalTitle" />
 	</div>
 </template>
 
@@ -13,7 +13,7 @@ import { computed, defineComponent } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useThemeConfig } from '/@/stores/themeConfig';
 
-import logoMini from '/@/assets/logo-maple-icon.webp';
+import logoMini from '/@/assets/maple-prism.svg';
 defineOptions({ name: "layoutLogo"})
 const storesThemeConfig = useThemeConfig();
 const { themeConfig } = storeToRefs(storesThemeConfig);
@@ -37,8 +37,10 @@ const onThemeConfigChange = () => {
 	align-items: center;
 	justify-content: center;
 	box-shadow: rgb(0 21 41 / 2%) 0px 1px 4px;
-	color: var(--el-text-color-primary);
-	font-size: 16px;
+	color: var(--next-bg-topBarColor);
+	font-size: 18px;
+	font-weight: 650;
+	letter-spacing: 0.12em;
 	cursor: pointer;
   opacity: 1;
 
@@ -49,7 +51,7 @@ const onThemeConfigChange = () => {
 	}
 	&:hover {
 		span {
-			color: var(--color-primary-light-2);
+			color: var(--el-color-primary-light-3);
 		}
 	}
 	&-medium-img {
@@ -66,8 +68,8 @@ const onThemeConfigChange = () => {
 	cursor: pointer;
 	animation: logoAnimation 0.3s ease-in-out;
 	&-img {
-		width: 24px;
-		height: 24px;
+		width: 30px;
+		height: 30px;
 		margin: auto;
 		object-fit: contain;
 	}

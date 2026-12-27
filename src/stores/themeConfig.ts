@@ -19,7 +19,7 @@ export const useThemeConfig = defineStore('themeConfig', {
 			 * 全局主题
 			 */
 			// 默认 primary 主题颜色
-			primary: '#5D87FF',
+			primary: '#2563EB',
 			// 是否开启深色模式
 			isIsDark: false,
 
@@ -32,17 +32,17 @@ export const useThemeConfig = defineStore('themeConfig', {
 			// 默认顶栏导航背景颜色
 			topBar: '#ffffff',
 			// 默认顶栏导航字体颜色
-			topBarColor: '#606266',
+			topBarColor: '#455773',
 			// 是否开启顶栏背景颜色渐变
 			isTopBarColorGradual: false,
 			// 默认菜单导航背景颜色
-			menuBar: '#ffffff',
+			menuBar: '#0B1931',
 			// 默认菜单导航字体颜色
-			menuBarColor: '#333333',
+			menuBarColor: '#C1D1EA',
 			// 是否开启菜单背景颜色渐变
 			isMenuBarColorGradual: false,
 			// 默认分栏菜单背景颜色
-			columnsMenuBar: '#545c64',
+			columnsMenuBar: '#071226',
 			// 默认分栏菜单字体颜色
 			columnsMenuBarColor: '#e6e6e6',
 			// 是否开启分栏菜单背景颜色渐变

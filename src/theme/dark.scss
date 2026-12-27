@@ -2,19 +2,19 @@
 ------------------------------- */
 [data-theme='dark'] {
 	// 变量(自定义时，只需修改这里的值)
-	--next-bg-main: #1f1f1f;
+	--next-bg-main: #081224;
 	--next-color-white: #ffffff;
-	--next-color-disabled: #191919;
-	--next-color-bar: #dadada;
-	--next-color-primary: #303030;
-	--next-border-color: #424242;
-	--next-border-black: #333333;
-	--next-border-columns: #2a2a2a;
+	--next-color-disabled: #101f35;
+	--next-color-bar: #ebf3ff;
+	--next-color-primary: #1b304c;
+	--next-border-color: #364c69;
+	--next-border-black: #253954;
+	--next-border-columns: #172a45;
 	--next-color-seting: #505050;
-	--next-text-color-regular: #e9ecf1;
-	--next-text-color-placeholder: #7a7a7a;
-	--next-color-hover: #3c3c3c;
-	--next-color-hover-rgba: rgba(0, 0, 0, 0.3);
+	--next-text-color-regular: #c7d6eb;
+	--next-text-color-placeholder: #899fbd;
+	--next-color-hover: #1a3354;
+	--next-color-hover-rgba: rgba(118, 168, 244, 0.1);
 
 	// root
 	--next-bg-main-color: var(--next-bg-main) !important;
@@ -60,7 +60,7 @@
 	// 与深色下浅色文字叠加导致不可读，补深色值
 	--el-fill-color-lighter: var(--next-bg-main) !important;
 	--el-bg-color-overlay: var(--el-color-primary-light-9) !important;
-	--el-mask-color: rgb(42 42 42 / 80%);
+	--el-mask-color: rgb(7 17 34 / 78%);
 	--el-color-success-light-9: #1c2518;
 	--el-color-warning-light-9: #292218;
 	--el-color-danger-light-9: #2b1d1d;

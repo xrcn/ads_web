@@ -222,9 +222,9 @@ onUnmounted(() => {
 }
 .layout-lock-screen-img {
 	@extend .layout-lock-screen-fixed;
-	background-image: url('/@/assets/lock.png');
-  background-color: aquamarine;
-	background-size: 100% 100%;
+	background:
+		radial-gradient(ellipse at 32% 15%, #185090, transparent 55%),
+		radial-gradient(ellipse at 88% 85%, #113969, transparent 50%), #070f21;
 	z-index: 9999991;
 }
 .layout-lock-screen {
@@ -236,7 +236,7 @@ onUnmounted(() => {
 		top: 0;
 		width: 100%;
 		height: 100%;
-		color: var(--el-color-white);
+		color: var(--next-color-white);
 		z-index: 9999993;
 		user-select: none;
 		&-box {
@@ -245,11 +245,11 @@ onUnmounted(() => {
 			bottom: 50px;
 			&-time {
 				font-size: 100px;
-				color: var(--el-color-white);
+				color: var(--next-color-white);
 			}
 			&-info {
 				font-size: 40px;
-				color: var(--el-color-white);
+				color: var(--next-color-white);
 			}
 			&-minutes {
 				font-size: 16px;
@@ -262,7 +262,7 @@ onUnmounted(() => {
 			border-radius: 100%;
 			border: 1px solid var(--el-border-color-light, #ebeef5);
 			background: rgba(255, 255, 255, 0.1);
-			color: var(--el-color-white);
+			color: var(--next-color-white);
 			opacity: 0.8;
 			position: absolute;
 			right: 30px;
@@ -278,7 +278,7 @@ onUnmounted(() => {
 				position: absolute;
 				top: 150%;
 				font-size: 12px;
-				color: var(--el-color-white);
+				color: var(--next-color-white);
 				left: 50%;
 				line-height: 1.2;
 				transform: translate(-50%, -50%);
@@ -289,7 +289,7 @@ onUnmounted(() => {
 				border: 1px solid rgba(255, 255, 255, 0.5);
 				background: rgba(255, 255, 255, 0.2);
 				box-shadow: 0 0 12px 0 rgba(255, 255, 255, 0.5);
-				color: var(--el-color-white);
+				color: var(--next-color-white);
 				opacity: 1;
 				transition: all 0.3s ease;
 				i {
@@ -314,7 +314,7 @@ onUnmounted(() => {
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
-		color: var(--el-color-white);
+		color: var(--next-color-white);
 		&-box {
 			text-align: center;
 			margin: auto;

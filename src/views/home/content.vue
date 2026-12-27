@@ -1,7 +1,7 @@
 <template>
 	<div class="home-container">
 		<el-card v-if="permissionDenied" shadow="never"><el-empty description="暂无经营数据权限" /></el-card>
-		<el-card v-else v-loading="loading" shadow="never">
+		<el-card v-else class="overview" v-loading="loading" shadow="never">
 			<template #header>
 				<div class="page-header">
 					<div><h3>数据总览</h3><p>所有指标、趋势和排行使用同一统计周期</p></div>
@@ -18,37 +18,44 @@
 			<el-empty v-if="!loading && overview && !overview.window.hasData" description="暂无共同完成同步的数据" />
 
 			<template v-if="overview?.window.hasData">
-				<el-row :gutter="14" class="kpi-row">
-					<el-col :xs="24" :sm="12" :lg="6"><div class="kpi-card"><span>周期总流水</span><strong>¥ {{ formatMoney(overview.metrics.totalFlow) }}</strong><small>厅每日流水汇总</small></div></el-col>
-					<el-col :xs="24" :sm="12" :lg="6"><div class="kpi-card"><span>日均流水</span><strong>¥ {{ formatMoney(overview.metrics.averageDailyFlow) }}</strong><small>按已同步完整自然日计算</small></div></el-col>
-					<el-col :xs="24" :sm="12" :lg="6"><div class="kpi-card"><span>有流水主播</span><strong>{{ overview.metrics.revenueAnchorCount }} 人</strong><small>周期流水大于0，主播去重</small></div></el-col>
-					<el-col :xs="24" :sm="12" :lg="6"><div class="kpi-card"><span>主播活跃率</span><strong>{{ overview.metrics.activeAnchorRate }}%</strong><small>日均活跃主播 {{ overview.metrics.averageDailyActiveAnchorCount }} 人</small></div></el-col>
-				</el-row>
+				<div class="kpi-row">
+					<div class="kpi-card flow-total">
+						<span><el-icon><Wallet /></el-icon>周期总流水</span>
+						<strong>¥ {{ formatMoney(overview.metrics.totalFlow) }}</strong>
+						<small>厅每日流水汇总</small>
+					</div>
+					<div class="kpi-card">
+						<span><el-icon><TrendCharts /></el-icon>日均流水</span>
+						<strong>¥ {{ formatMoney(overview.metrics.averageDailyFlow) }}</strong>
+						<small>按已同步完整自然日计算</small>
+					</div>
+					<div class="kpi-card">
+						<span><el-icon><Microphone /></el-icon>有流水主播</span>
+						<strong>{{ overview.metrics.revenueAnchorCount }} 人</strong>
+						<small>周期流水大于0，主播去重</small>
+					</div>
+					<div class="kpi-card">
+						<span><el-icon><Odometer /></el-icon>主播活跃率</span>
+						<strong>{{ overview.metrics.activeAnchorRate }}%</strong>
+						<small>日均活跃主播 {{ overview.metrics.averageDailyActiveAnchorCount }} 人</small>
+					</div>
+				</div>
+				<div class="content-row">
+					<div class="panel-card chart-card"><div class="panel-header"><strong>厅流水趋势</strong><el-button v-if="canViewDaily" link type="primary" @click="openDetail('/flowData/daily')">查看每日流水 →</el-button></div><div ref="flowChartRef" class="chart"></div></div>
+					<div class="panel-card"><div class="panel-header"><strong>厅流水 Top 5</strong><el-button v-if="canViewRanking" link type="primary" @click="openRanking('HALL_FLOW')">查看全部 →</el-button></div>
+						<el-table :data="overview.hallFlowTop" stripe size="small"><el-table-column type="index" label="排名" width="52" /><el-table-column prop="hallName" label="厅名" min-width="110" /><el-table-column label="周期流水" width="111" align="right"><template #default="{ row }">{{ formatMoney(row.totalFlow) }}</template></el-table-column></el-table>
+						<el-empty v-if="overview.hallFlowTop.length === 0" description="暂无厅流水" :image-size="60" />
+					</div>
+				</div>
 
-				<el-row :gutter="14" class="content-row">
-					<el-col :xs="24" :lg="16">
-						<div class="panel-card chart-card"><div class="panel-header"><strong>厅流水趋势</strong><el-button v-if="canViewDaily" link type="primary" @click="openDetail('/flowData/daily')">查看每日流水 →</el-button></div><div ref="flowChartRef" class="chart"></div></div>
-					</el-col>
-					<el-col :xs="24" :lg="8">
-						<div class="panel-card"><div class="panel-header"><strong>厅流水 Top 5</strong><el-button v-if="canViewRanking" link type="primary" @click="openRanking('HALL_FLOW')">查看全部 →</el-button></div>
-							<el-table :data="overview.hallFlowTop" stripe size="small"><el-table-column type="index" label="排名" width="65" /><el-table-column prop="hallName" label="厅名" min-width="120" /><el-table-column label="周期流水" width="120" align="right"><template #default="{ row }">{{ formatMoney(row.totalFlow) }}</template></el-table-column></el-table>
-							<el-empty v-if="overview.hallFlowTop.length === 0" description="暂无厅流水" :image-size="60" />
-						</div>
-					</el-col>
-				</el-row>
-
-				<el-row :gutter="14" class="content-row">
-					<el-col :xs="24" :lg="10">
-						<div class="panel-card chart-card"><div class="panel-header"><strong>每日活跃主播趋势</strong><el-button v-if="canViewAnchorActivity" link type="primary" @click="openDetail('/flowData/anchorActivity')">查看活跃数据 →</el-button></div><div ref="activeChartRef" class="chart"></div></div>
-					</el-col>
-					<el-col :xs="24" :lg="14">
-						<div class="panel-card"><div class="panel-header"><el-radio-group v-model="anchorTopType" size="small"><el-radio-button value="ANCHOR_FLOW">主播流水榜</el-radio-button><el-radio-button value="ANCHOR_ACTIVITY">主播活跃榜</el-radio-button></el-radio-group><el-button v-if="canViewRanking" link type="primary" @click="openRanking(anchorTopType)">查看全部 →</el-button></div>
-							<el-table v-if="anchorTopType === 'ANCHOR_FLOW'" :data="overview.anchorFlowTop" stripe size="small"><el-table-column type="index" label="排名" width="65" /><el-table-column prop="anchorName" label="主播" min-width="130" /><el-table-column prop="hallName" label="所属厅" min-width="120" /><el-table-column label="周期流水" width="125" align="right"><template #default="{ row }">{{ formatMoney(row.totalFlow) }}</template></el-table-column></el-table>
-							<el-table v-else :data="overview.anchorActivityTop" stripe size="small"><el-table-column type="index" label="排名" width="65" /><el-table-column prop="anchorName" label="主播" min-width="120" /><el-table-column prop="hallName" label="所属厅" min-width="110" /><el-table-column prop="activeDayCount" label="活跃天数" width="90" align="right" /><el-table-column label="活跃度" width="85" align="right"><template #default="{ row }">{{ row.activityRate }}%</template></el-table-column><el-table-column prop="sayHiNum" label="打招呼人数" width="105" align="right" /></el-table>
-							<el-empty v-if="currentAnchorTop.length === 0" description="暂无主播排行" :image-size="60" />
-						</div>
-					</el-col>
-				</el-row>
+				<div class="content-row activity">
+					<div class="panel-card chart-card"><div class="panel-header"><strong>每日活跃主播趋势</strong><el-button v-if="canViewAnchorActivity" link type="primary" @click="openDetail('/flowData/anchorActivity')">查看活跃数据 →</el-button></div><div ref="activeChartRef" class="chart"></div></div>
+					<div class="panel-card"><div class="panel-header"><el-radio-group v-model="anchorTopType" size="small"><el-radio-button value="ANCHOR_FLOW">主播流水榜</el-radio-button><el-radio-button value="ANCHOR_ACTIVITY">主播活跃榜</el-radio-button></el-radio-group><el-button v-if="canViewRanking" link type="primary" @click="openRanking(anchorTopType)">查看全部 →</el-button></div>
+						<el-table v-if="anchorTopType === 'ANCHOR_FLOW'" :data="overview.anchorFlowTop" stripe size="small"><el-table-column type="index" label="排名" width="52" /><el-table-column prop="anchorName" label="主播" min-width="130" /><el-table-column prop="hallName" label="所属厅" min-width="120" /><el-table-column label="周期流水" width="125" align="right"><template #default="{ row }">{{ formatMoney(row.totalFlow) }}</template></el-table-column></el-table>
+						<el-table v-else :data="overview.anchorActivityTop" stripe size="small"><el-table-column type="index" label="排名" width="52" /><el-table-column prop="anchorName" label="主播" min-width="120" /><el-table-column prop="hallName" label="所属厅" min-width="110" /><el-table-column prop="activeDayCount" label="活跃天数" width="90" align="right" /><el-table-column label="活跃度" width="85" align="right"><template #default="{ row }">{{ row.activityRate }}%</template></el-table-column><el-table-column prop="sayHiNum" label="打招呼人数" width="105" align="right" /></el-table>
+						<el-empty v-if="currentAnchorTop.length === 0" description="暂无主播排行" :image-size="60" />
+					</div>
+				</div>
 			</template>
 		</el-card>
 
@@ -59,6 +66,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { Microphone, Odometer, TrendCharts, Wallet } from '@element-plus/icons-vue';
 import * as echarts from 'echarts';
 import { storeToRefs } from 'pinia';
 import { auth } from '/@/utils/authFunction';
@@ -162,46 +170,201 @@ const retryOverview = () => {
 	void loadOverview(startDate && endDate ? { startDate, endDate } : {}, activePreset.value);
 };
 
-const chartTextColor = () => themeConfig.value.isIsDark ? '#dadada' : '#606266';
+const chartTextColor = () => themeConfig.value.isIsDark ? '#9fb3cd' : '#637590';
 const renderCharts = async () => {
 	await nextTick();
 	if (!overview.value?.window.hasData) { disposeCharts(); return; }
 	const theme = themeConfig.value.isIsDark ? 'dark' : undefined;
-	if (flowChartRef.value && !flowChart) flowChart = echarts.init(flowChartRef.value, theme);
-	if (activeChartRef.value && !activeChart) activeChart = echarts.init(activeChartRef.value, theme);
-	flowChart?.setOption({ backgroundColor: 'transparent', tooltip: { trigger: 'axis', formatter: (params: any) => { const item = Array.isArray(params) ? params[0] : params; const raw = overview.value?.flowTrend[item?.dataIndex]?.totalFlow ?? '0.00'; return `${item?.axisValue ?? ''}<br/>厅流水：¥ ${formatMoney(raw)}`; } }, grid: { top: 20, right: 20, bottom: 30, left: 70 }, xAxis: { type: 'category', data: overview.value.flowTrend.map((item) => item.statDate), axisLabel: { color: chartTextColor() } }, yAxis: { type: 'value', axisLabel: { color: chartTextColor() } }, series: [{ name: '厅流水', type: 'line', smooth: true, areaStyle: {}, data: overview.value.flowTrend.map((item) => decimalStringToChartNumber(item.totalFlow)) }] }, true);
-	activeChart?.setOption({ backgroundColor: 'transparent', tooltip: { trigger: 'axis' }, grid: { top: 20, right: 20, bottom: 30, left: 55 }, xAxis: { type: 'category', data: overview.value.activeAnchorTrend.map((item) => item.statDate), axisLabel: { color: chartTextColor() } }, yAxis: { type: 'value', minInterval: 1, axisLabel: { color: chartTextColor() } }, series: [{ name: '活跃主播', type: 'line', smooth: true, data: overview.value.activeAnchorTrend.map((item) => item.activeAnchorCount) }] }, true);
+	if (flowChartRef.value && !flowChart) {
+		flowChart = echarts.init(flowChartRef.value, theme);
+		chartObserver.observe(flowChartRef.value);
+	}
+	if (activeChartRef.value && !activeChart) {
+		activeChart = echarts.init(activeChartRef.value, theme);
+		chartObserver.observe(activeChartRef.value);
+	}
+	const flowColor = themeConfig.value.isIsDark ? '#64afff' : '#2864ea';
+	const activeColor = themeConfig.value.isIsDark ? '#35d4c5' : '#008c95';
+	const gridColor = themeConfig.value.isIsDark ? '#283d58' : '#e4ebf5';
+	const chartOptions = (color: string, dates: string[], seriesName: string, values: (number | null)[], minInterval?: number): echarts.EChartsOption => ({
+		backgroundColor: 'transparent',
+		grid: { top: 18, right: 42, bottom: 6, left: 20, containLabel: true },
+		xAxis: {
+			type: 'category', data: dates, boundaryGap: false, axisTick: { show: false },
+			axisLine: { lineStyle: { color: gridColor } },
+			axisLabel: { color: chartTextColor(), hideOverlap: true, margin: 13 },
+		},
+		yAxis: {
+			type: 'value', minInterval,
+			axisLabel: { color: chartTextColor() },
+			splitLine: { lineStyle: { type: 'dashed', color: gridColor } },
+		},
+		series: [{
+			name: seriesName, type: 'line', smooth: true, data: values,
+			symbol: 'circle', symbolSize: 7,
+			itemStyle: { color, borderWidth: 2, borderColor: themeConfig.value.isIsDark ? '#101f35' : '#fff' },
+			lineStyle: { color, width: 3 },
+			areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+				{ offset: 0, color: color + '5c' }, { offset: 1, color: color + '03' },
+			]) },
+		}],
+	});
+	flowChart?.setOption({
+		...chartOptions(flowColor, overview.value.flowTrend.map((item) => item.statDate), '厅流水', overview.value.flowTrend.map((item) => decimalStringToChartNumber(item.totalFlow))),
+		tooltip: {
+			trigger: 'axis', confine: true, formatter: (params: any) => {
+				const item = Array.isArray(params) ? params[0] : params;
+				const raw = overview.value?.flowTrend[item?.dataIndex]?.totalFlow ?? '0.00';
+				return `${item?.axisValue ?? ''}<br/>厅流水：¥ ${formatMoney(raw)}`;
+			},
+		},
+	}, true);
+	activeChart?.setOption({
+		...chartOptions(activeColor, overview.value.activeAnchorTrend.map((item) => item.statDate), '活跃主播', overview.value.activeAnchorTrend.map((item) => item.activeAnchorCount), 1),
+		tooltip: { trigger: 'axis', confine: true },
+	}, true);
 };
 
 const resizeCharts = () => { flowChart?.resize(); activeChart?.resize(); };
-const disposeCharts = () => { flowChart?.dispose(); activeChart?.dispose(); flowChart = null; activeChart = null; };
+// 展开侧栏和切换网格列数都会改变画布宽度，但不一定触发窗口 resize。
+const chartObserver = new ResizeObserver(resizeCharts);
+const disposeCharts = () => { chartObserver.disconnect(); flowChart?.dispose(); activeChart?.dispose(); flowChart = null; activeChart = null; };
 const openRanking = (type: FlowDataHomeRankingType) => { rankingType.value = type; rankingOpen.value = true; };
 const openDetail = (path: string) => { if (!overview.value?.window.hasData) return; void router.push({ path, query: { startDate: overview.value.window.startDate, endDate: overview.value.window.endDate } }); };
 
 watch(() => themeConfig.value.isIsDark, () => { disposeCharts(); void renderCharts(); });
 const canViewRanking = computed(() => !!overview.value?.window.hasData && !permissionDenied.value);
-onMounted(() => { window.addEventListener('resize', resizeCharts); void loadOverview({}, '7'); });
+onMounted(() => { void loadOverview({}, '7'); });
 onActivated(resizeCharts);
-onBeforeUnmount(() => { overviewRequestToken++; window.removeEventListener('resize', resizeCharts); disposeCharts(); });
+onBeforeUnmount(() => { overviewRequestToken++; disposeCharts(); });
 </script>
 
 <style scoped lang="scss">
-.home-container { min-height: 100%; }
-.page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.page-header h3 { margin: 0 0 5px; font-size: 18px; font-weight: 600; }
-.page-header p { margin: 0; color: var(--el-text-color-secondary); font-size: 12px; }
-.date-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.date-actions :deep(.el-date-editor) { width: 250px; }
+.home-container {
+	container-type: inline-size;
+	> .overview {
+		background: transparent;
+		box-shadow: none;
+		border: 0;
+		overflow: visible;
+		> :deep(.el-card__header) { padding: 3px 0 16px; border: 0; background: none; }
+		> :deep(.el-card__body) { padding: 0; }
+	}
+}
+.page-header, .panel-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+.page-header {
+	h3 { margin: 0 0 5px; font-size: 22px; letter-spacing: .02em; }
+	p { color: var(--el-text-color-secondary); font-size: 12px; font-weight: 400; }
+}
+.date-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	max-width: 100%;
+	.el-button { margin: 0; padding-inline: 13px; }
+	:deep(.el-date-editor) { width: 248px; max-width: 100%; flex-grow: 0; }
+}
 .overview-error { margin-bottom: 14px; }
-.kpi-row { margin-bottom: 14px; }
-.kpi-card { min-height: 116px; padding: 18px; border: 1px solid var(--next-border-color-light); border-radius: 6px; background: var(--el-bg-color); }
-.kpi-card span, .kpi-card small { display: block; color: var(--el-text-color-secondary); }
-.kpi-card strong { display: block; margin: 10px 0 6px; font-size: 25px; font-weight: 600; }
-.content-row { margin-bottom: 14px; }
-.panel-card { height: 100%; min-height: 330px; padding: 16px; border: 1px solid var(--next-border-color-light); border-radius: 6px; background: var(--el-bg-color); }
-.chart-card { min-height: 350px; }
-.panel-header { display: flex; justify-content: space-between; align-items: center; min-height: 32px; margin-bottom: 12px; }
-.chart { width: 100%; height: 285px; }
-@media screen and (max-width: 1200px) { .content-row :deep(.el-col + .el-col), .kpi-row :deep(.el-col:nth-child(n+3)) { margin-top: 14px; } }
-@media screen and (max-width: 768px) { .page-header { flex-direction: column; } .date-actions { justify-content: flex-start; } .kpi-row :deep(.el-col + .el-col) { margin-top: 14px; } }
+.kpi-row, .content-row {
+	display: grid;
+	gap: 14px;
+	margin-bottom: 14px;
+}
+.kpi-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpi-card, .panel-card {
+	background: var(--el-bg-color);
+	border: 1px solid var(--next-border-color-light);
+	border-radius: var(--ads-radius);
+	box-shadow: var(--ads-lift);
+	padding: clamp(14px, 1.6cqw, 22px);
+	min-width: 0;
+}
+.kpi-card {
+	--accent: var(--ads-ink);
+	&:nth-child(3) { --accent: #0ca697; }
+	&:nth-child(4) { --accent: #8d73ec; }
+	span {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		color: var(--el-text-color-regular);
+		font-weight: 550;
+	}
+	.el-icon {
+		order: 1;
+		font-size: 17px;
+		width: 30px;
+		height: 30px;
+		border-radius: 9px;
+		color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
+	}
+	strong {
+		display: block;
+		margin: 6px 0;
+		font-size: clamp(21px, 2.55cqw, 30px);
+		letter-spacing: -.02em;
+		overflow-wrap: anywhere;
+	}
+	small { color: var(--el-text-color-secondary); font-size: 12px; }
+}
+.flow-total {
+	color: white;
+	border-color: transparent;
+	background:
+		repeating-radial-gradient(ellipse 135px 150px at 105% 135%, transparent 0 9px, #a7eeff29 10px, transparent 11px 16px),
+		linear-gradient(115deg, #143db3, #225cec 65%, #098db6) border-box;
+	span, small { color: #e4f4ff; }
+	.el-icon { color: white; background: #ffffff26; }
+}
+.content-row {
+	grid-template-columns: minmax(0, 1.7fr) minmax(325px, 1fr);
+	&.activity { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
+}
+.panel-header {
+	min-height: 30px;
+	margin-bottom: 14px;
+	strong { font-size: 16px; }
+	.el-button { font-size: 13px; }
+}
+.chart { width: 100%; height: 254px; }
+.panel-card :deep(.el-table) {
+	.el-table__cell { padding-block: 9px; }
+	.cell { font-size: 13px; padding-inline: 7px; }
+	tr:nth-child(-n+3) > td:first-child .cell {
+		margin-left: 6px;
+		width: 24px;
+		padding: 0;
+		border-radius: 6px;
+		text-align: center;
+		font-weight: 650;
+		background: var(--ads-tint);
+		color: var(--ads-ink);
+	}
+	tr:first-child > td:first-child .cell { color: white; background: var(--el-color-primary); }
+}
+@container (max-width: 799px) {
+	.kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.content-row, .content-row.activity { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 520px) {
+	.kpi-row, .content-row { gap: 10px; margin-bottom: 10px; }
+	.date-actions :deep(.el-date-editor) { width: 100%; }
+	.kpi-card {
+		padding: 12px;
+		strong { font-size: clamp(16px, 4.7cqw, 21px); }
+		.el-icon { width: 22px; height: 22px; font-size: 14px; }
+	}
+	.chart { height: 220px; }
+}
+@container (max-width: 330px) {
+	.kpi-row { grid-template-columns: minmax(0, 1fr); }
+}
 </style>
