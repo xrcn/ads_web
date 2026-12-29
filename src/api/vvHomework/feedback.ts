@@ -1,5 +1,4 @@
 import request from '/@/utils/request';
-import { Session } from '/@/utils/storage';
 
 export interface HomeworkFeedback {
 	id: number;
@@ -35,14 +34,7 @@ export const replyHomeworkFeedback = (data: { id: number; reply: string }, signa
 	request({ url: prefix + '/reply', method: 'post', data, signal, __skipGlobalErrorMessage: true } as any);
 
 export async function getHomeworkFeedbackScreenshot(id: number, position: number, signal?: AbortSignal): Promise<Blob> {
-	const token = Session.get('token');
-	if (!token) throw new Error('请登录 ADS 后台后再查看截图。');
-	const base = String(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
-	const query = new URLSearchParams({ id: String(id), position: String(position) });
-	const response = await fetch(`${base}${prefix}/image?${query}`, {
-		headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', redirect: 'error', signal,
-	});
-	const type = response.headers.get('Content-Type');
-	if (!response.ok || (type !== 'image/png' && type !== 'image/jpeg')) throw new Error('截图不存在或无法查看。');
-	return response.blob();
+	const { data } = await request({ url: prefix + '/image', method: 'get', params: { id, position }, responseType: 'blob', signal });
+	if (!(data instanceof Blob) || (data.type !== 'image/png' && data.type !== 'image/jpeg')) throw new Error('截图不存在或无法查看。');
+	return data;
 }

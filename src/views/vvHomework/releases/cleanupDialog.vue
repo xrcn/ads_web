@@ -42,9 +42,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ElMessageBox } from 'element-plus';
 import { beijingTime, homeworkError } from '/@/api/vvHomework';
-import { cleanupReleasePackages, previewReleaseCleanup, type ReleaseCleanupPreview, type ReleaseCleanupResult } from '/@/api/vvHomework/releases';
+import { cleanupReleasePackages, previewReleaseCleanup, type ReleaseCleanupPreview, type ReleaseCleanupResult, type TrackRelease } from '/@/api/vvHomework/releases';
 
-const props = defineProps<{ writeBlocked: boolean }>();
+const props = defineProps<{ writeBlocked: boolean; track?: TrackRelease }>();
 const emit = defineEmits<{ (event: 'close'): void; (event: 'changed'): void }>();
 const lifetime = new AbortController();
 const preview = ref<ReleaseCleanupPreview>();
@@ -103,7 +103,8 @@ async function removeSelected() {
   if (lifetime.signal.aborted || props.writeBlocked) return;
   error.value = '';
   result.value = undefined;
-  const { data } = await cleanupReleasePackages(sequences, lifetime.signal);
+  const send = (id?: string) => cleanupReleasePackages(sequences, lifetime.signal, id);
+  const { data } = props.track ? await props.track(send, undefined, { class: 'pc', action: 'cleanup' }) : await send();
   if (lifetime.signal.aborted) return;
   result.value = data;
   selected.value = [...failedBuilds.value];

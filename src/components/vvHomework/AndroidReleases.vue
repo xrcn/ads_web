@@ -13,8 +13,8 @@
   <el-space v-if="loaded" wrap style="margin-bottom:16px">
    <el-tag :type="active?'success':'info'">{{ active?'当前版本 '+active.versionName+' · '+active.versionCode:'暂无生效版本' }}</el-tag>
    <span>历史最高版本码 {{ catalog.highest || '—' }}</span>
-   <span>杭州下载 · 深圳签发</span>
-   <a v-if="active" href="https://api.xrc666.com/api/v1/homework/updates/android/stable.json" target="_blank" rel="noopener noreferrer">签名清单</a>
+   <span>杭州正式发行 · 深圳管理认证</span>
+   <a v-if="active" href="https://ads-api.xrc666.com/api/v1/homework/updates/android/stable.json" target="_blank" rel="noopener noreferrer">签名清单</a>
   </el-space>
   <el-table v-loading="loading" :data="visible" row-key="versionCode" empty-text="暂无 Android 版本" border>
    <el-table-column label="版本" width="148"><template #default="{row}"><strong>{{ row.versionName }}</strong><br>版本码 {{ row.versionCode }}</template></el-table-column>
@@ -32,7 +32,7 @@
     <el-button link type="primary" @click="detail=row">详情</el-button>
     <el-button v-if="row.status==='READY' && row.versionCode>catalog.highest" v-auth="'api/v1/system/vvHomework/release/publish'" link type="primary" :disabled="disabled" @click="change('publish',row)">发布</el-button>
     <el-button v-if="row.status==='PUBLISHED'" link type="primary" tag="a" :href="url(row)" target="_blank" rel="noopener noreferrer">下载 APK</el-button>
-    <el-button v-if="row.status!=='WITHDRAWN'" v-auth="'api/v1/system/vvHomework/release/withdraw'" link type="danger" :disabled="disabled" @click="change('withdraw',row)">撤回</el-button>
+    <el-button v-if="row.status!=='WITHDRAWN'" v-auth="'api/v1/system/vvHomework/release/withdraw'" link type="danger" :disabled="disabled || row.versionCode===catalog.active" @click="change('withdraw',row)">撤回</el-button>
    </template></el-table-column>
   </el-table>
   <el-pagination v-if="catalog.entries.length>10" v-model:current-page="page" :page-size="10" :total="catalog.entries.length" layout="total, prev, pager, next" style="margin-top:16px"/>
@@ -51,21 +51,24 @@
     <el-descriptions-item v-if="detail.withdrawnAt" label="撤回">{{ beijingTime(detail.withdrawnAt) }} · 管理员 #{{ detail.withdrawnBy }}</el-descriptions-item>
    </el-descriptions>
   </el-dialog>
-  <ReleaseNotesEditor v-if="editingNotes" platform="android" :build="editingNotes.versionCode" :version="editingNotes.versionName"
+  <ReleaseNotesEditor v-if="editingNotes" :track="props.track" :write-blocked="disabled" platform="android" :build="editingNotes.versionCode" :version="editingNotes.versionName"
    @close="editingNotes=undefined" @saved="editingNotes=undefined; load()" />
  </el-card>
 </template>
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { beijingTime, homeworkError } from '/@/api/vvHomework';
-import { androidReleases, changeAndroidRelease, type AndroidCatalog, type AndroidRelease } from '/@/api/vvHomework/releases';
+import { androidReleases, changeAndroidRelease, type ManagementMode, type TrackRelease, type ReleaseOperation, type AndroidCatalog, type AndroidRelease } from '/@/api/vvHomework/releases';
 import ReleaseNotesEditor from '/@/components/vvHomework/ReleaseNotesEditor.vue';
+const props=defineProps<{writeBlocked?:boolean; track?:TrackRelease; readback?:ReleaseOperation}>();
+const emit=defineEmits<{(event:'confirmed', receipt:ReleaseOperation):void}>();
+const managementMode=ref<ManagementMode>();
 const editingNotes=ref<AndroidRelease>();
 const catalog=ref<AndroidCatalog>({active:0,highest:0,entries:[]});
 const loading=ref(false), loaded=ref(false), busy=ref(false), error=ref(''), page=ref(1);
 const detail=ref<AndroidRelease>();
-const disabled=computed(()=>!loaded.value||busy.value||loading.value||!!error.value);
+const disabled=computed(()=>props.writeBlocked||managementMode.value!==undefined&&managementMode.value!=='full-v1'||!loaded.value||busy.value||loading.value||!!error.value);
 const active=computed(()=>catalog.value.entries.find(r=>r.versionCode===catalog.value.active));
 const visible=computed(()=>catalog.value.entries.slice((page.value-1)*10,page.value*10));
 const label=(row:AndroidRelease)=>row.status==='WITHDRAWN'?'已撤回':row.versionCode===catalog.value.active?'已发布':row.status==='READY'?'待发布':'历史版';
@@ -73,15 +76,37 @@ const size=(bytes:number)=>(bytes/1000000).toFixed(2)+' MB';
 const url=(row:AndroidRelease)=>'https://ads-api.xrc666.com/api/v1/homework/updates/android/build-'+row.versionCode+'-'+row.sha256+'.apk';
 const lifetime=new AbortController();
 let query:AbortController|undefined;
+function matchesReadback(next:AndroidCatalog,item:ReleaseOperation){
+ if(!Number.isSafeInteger(next.active)||next.active<1||!Number.isSafeInteger(next.highest)||next.highest<next.active||
+    next.highest<catalog.value.highest||new Set(next.entries.map(row=>row.versionCode)).size!==next.entries.length)return false;
+ const live=next.entries.find(row=>row.versionCode===next.active);
+ if(!live||live.status!=='PUBLISHED'||live.withdrawnAt||live.withdrawnBy)return false;
+ if(item.stage==='REJECTED')return true;
+ const target=next.entries.find(row=>String(row.versionCode)===item.release);
+ if(!target)return false;
+ if(item.action==='publish'){
+  return item.stage==='VERIFIED'&&target.status==='PUBLISHED'&&next.active>=target.versionCode&&
+   !target.withdrawnAt&&!target.withdrawnBy&&!!item.artifactSHA256&&target.sha256===item.artifactSHA256;
+ }
+ if(item.action==='withdraw')return target.status==='WITHDRAWN';
+ return item.action==='notes'||item.action==='upload'&&target.status!=='WITHDRAWN';
+}
 async function load(){
+ const expected=props.readback;
  query?.abort();
  const own=query=new AbortController();
  loading.value=true;error.value='';
  try{
   const result=await androidReleases(own.signal);
-  if(own.signal.aborted)return;
+  if(own.signal.aborted||lifetime.signal.aborted||expected!==props.readback)return;
   if(!result.data?.catalog || !Array.isArray(result.data.catalog.entries))throw new Error(result.message||'未取得 Android 目录');
+  if(expected&&(result.data.managementMode!=='full-v1'||!matchesReadback(result.data.catalog,expected))){
+   error.value='Android 正式目录与操作回执不一致，请刷新版本并核对结果。';
+   return;
+  }
+  managementMode.value=result.data.managementMode;
   catalog.value=result.data.catalog;page.value=1;loaded.value=true;
+  if(expected)emit('confirmed',expected);
  }catch(e){if(!own.signal.aborted)error.value=homeworkError(e);}
  finally{if(!own.signal.aborted)loading.value=false;}
 }
@@ -93,22 +118,34 @@ async function openImport(){
  }catch{/* cancelled */}
 }
 async function change(op:'publish'|'withdraw',row:AndroidRelease){
+ if(disabled.value||op==='withdraw'&&row.versionCode===catalog.value.active)return;
  const action=op==='publish'?'发布':'撤回';
- try{await ElMessageBox.confirm(action+' Android '+row.versionName+'（'+row.versionCode+'）？'+(op==='publish'?'符合条件的用户将收到更新。':'已安装的设备不会降级。'),action+'确认',{type:'warning'});}
+ try{await ElMessageBox.confirm(action+' Android '+row.versionName+'（'+row.versionCode+'）？'+(op==='publish'?'待正式签发、交付和审批通过后生效。':'已安装的设备不会降级。'),action+'确认',{type:'warning'});}
  catch{return;}
  await submit(op,row.versionCode);
 }
 async function submit(op:'upload'|'publish'|'withdraw',code:number){
  if(disabled.value||lifetime.signal.aborted)return;
+ // 确认框停留期间目录可能已更新，提交前按当前行重查。
+ const row=catalog.value.entries.find(item=>item.versionCode===code);
+ if(op==='withdraw'&&(!row||row.status==='WITHDRAWN'||code===catalog.value.active))return;
+ if(op==='publish'&&(row?.status!=='READY'||code<=catalog.value.highest))return;
  busy.value=true;
  try{
-  const result=await changeAndroidRelease(op,code,lifetime.signal);
+  const send=(id?:string)=>changeAndroidRelease(op,code,lifetime.signal,id);
+  const result=props.track?await props.track(send,undefined,{class:'android',action:op,release:String(code)}):await send();
   if(lifetime.signal.aborted)return;
-  if(!result.data?.ok)throw new Error(result.message||'操作失败');
-  ElMessage.success('Android 版本操作成功');await load();
+  if(result.data && 'stage' in result.data && result.data.stage==='AWAITING_APPROVAL' && op==='publish'){
+   ElMessage.info('Android 发布已登记，待正式审批');
+   return;
+  }else if(result.data && 'ok' in result.data && result.data.ok){
+   ElMessage.success('Android 版本操作成功');
+  }else throw new Error(result.message||'请核对操作状态');
+  await load();
  }catch(e){if(!lifetime.signal.aborted)error.value=homeworkError(e);}
  finally{busy.value=false;}
 }
+watch(()=>props.readback,item=>{if(item)void load();});
 onMounted(load);
 onBeforeUnmount(()=>{query?.abort();lifetime.abort();});
 </script>

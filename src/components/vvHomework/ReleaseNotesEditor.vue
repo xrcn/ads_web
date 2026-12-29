@@ -58,9 +58,9 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { beijingTime, homeworkError } from '/@/api/vvHomework';
-import { getAnnouncement, editAnnouncement, type Announcement, type ReleasePlatform } from '/@/api/vvHomework/releases';
+import { getAnnouncement, editAnnouncement, type TrackRelease, type Announcement, type ReleasePlatform } from '/@/api/vvHomework/releases';
 
-const props=defineProps<{ platform:ReleasePlatform; build:number; version:string }>();
+const props=defineProps<{ writeBlocked?:boolean; track?:TrackRelease; platform:ReleasePlatform; build:number; version:string }>();
 const emit=defineEmits<{ (e:'close'):void; (e:'saved'):void }>();
 const doc=ref<Announcement>(), draft=ref(''), error=ref('');
 const loading=ref(false), saving=ref(false), lifetime=new AbortController();
@@ -73,7 +73,7 @@ const bytes=computed(()=>new TextEncoder().encode(normalized.value).length);
 const bullets=computed(()=>normalized.value.split(/\n+/).map(x=>x.trim().replace(/^(?:[-*•]\s+|[0-9]{1,3}(?:[.)]\s+|、\s*))/, '')).filter(Boolean));
 const history=computed(()=>[...(doc.value?.history||[])].reverse());
 const problem=computed(()=>!normalized.value ? '公告不能为空' : bytes.value>limit.value?'公告超出字节限制，请缩短内容':'');
-const canSave=computed(()=>!!doc.value && !locked.value && !loading.value && !saving.value && !error.value && !problem.value && normalized.value!==doc.value.notes);
+const canSave=computed(()=>!props.writeBlocked && !!doc.value && !locked.value && !loading.value && !saving.value && !error.value && !problem.value && normalized.value!==doc.value.notes);
 async function load(retry=false){
  if(loading.value||saving.value)return;
  if(retry && doc.value && draft.value!==doc.value.notes){
@@ -94,7 +94,9 @@ async function save(){
  if(!doc.value||!canSave.value)return;
  saving.value=true;
  try{
-  const {data}=await editAnnouncement(props.platform,props.build,doc.value.revision,normalized.value,lifetime.signal);
+  const revision=doc.value.revision;
+  const send=(id?:string)=>editAnnouncement(props.platform,props.build,revision,normalized.value,lifetime.signal,id);
+  const {data}=props.track?await props.track(send,undefined,{class:props.platform==='android'?'android':'pc',action:'notes',release:String(props.build)}):await send();
   if(lifetime.signal.aborted)return;
   if(data?.build!==props.build || data.platform!==props.platform || data.notes!==normalized.value)throw new Error();
   ElMessage.success('公告已保存');

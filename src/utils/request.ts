@@ -2,6 +2,7 @@ import axios, { AxiosInstance } from 'axios';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Session } from '/@/utils/storage';
 import qs from 'qs';
+import { directVVRequest, vvManagementPrefix } from '/@/api/vvHomework/direct';
 
 // 配置新建一个 axios 实例
 const service: AxiosInstance = axios.create({
@@ -17,9 +18,33 @@ const service: AxiosInstance = axios.create({
 
 let isRelogin = false;
 
+function showLoginExpired() {
+	isRelogin = true;
+	ElMessageBox.alert('登录状态已过期，请重新登录', '提示', {confirmButtonText:'确定'})
+		.then(() => {
+			Session.clear();
+			window.location.href = import.meta.env.BASE_URL;
+		})
+		.catch(() => {})
+		.finally(() => {
+			isRelogin = false;
+		});
+}
+
 // 添加请求拦截器
 service.interceptors.request.use(
 	(config) => {
+		if (config.url?.startsWith(vvManagementPrefix)) {
+			// 在普通 ADS 鉴权和正文转换前分流，票据绑定的字节由直连传输一次生成。
+			// 由直连层处理取消。否则 Axios 会抹去业务请求是否已送出的信息。
+			const signal = config.signal;
+			config.signal = undefined;
+			config.adapter = input => directVVRequest({ ...input, signal });
+			config.transformRequest = [];
+			(config as any).__skipGlobalErrorMessage = true;
+			(config as any).__retriedAfterTokenRefresh = true;
+			return config;
+		}
 		(config as any).__requestToken = Session.get('token');
 		// 在发送请求之前做些什么 token
 		if (Session.get('token')) {
@@ -48,16 +73,7 @@ service.interceptors.response.use(
 				return service(config);
 			}
 			if (isRelogin) return Promise.reject(new Error('登录状态已过期'));
-			isRelogin = true;
-			ElMessageBox.alert('登录状态已过期，请重新登录', '提示', {confirmButtonText:'确定'})
-				.then(() => {
-					Session.clear(); // 清除浏览器全部临时缓存
-					window.location.href = import.meta.env.BASE_URL; // 去登录页
-				})
-				.catch(() => {})
-				.finally(() => {
-					isRelogin = false;
-				});
+			showLoginExpired();
 		} else if (code !== 0) {
 			if (!(response.config as any).__skipGlobalErrorMessage) ElMessage.error(res.message)
 			return Promise.reject(new Error(res.message))
@@ -67,6 +83,7 @@ service.interceptors.response.use(
 	},
 	(error) => {
 		// 对响应错误做点什么
+		if (error.vvLoginExpired && !isRelogin) showLoginExpired();
 		if ((error.config as any)?.__skipGlobalErrorMessage) return Promise.reject(error);
 		if (error.message.indexOf('timeout') != -1) {
 			ElMessage.error('网络超时');
