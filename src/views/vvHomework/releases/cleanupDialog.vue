@@ -3,6 +3,7 @@
   :close-on-click-modal="false" :close-on-press-escape="!changing" :show-close="!changing" @update:model-value="close">
   <p>保留当前版、最近 3 个可下载的历史版、待发布包及当前策略引用的包。其余包离开当前发布满 24 小时后才可清理。</p>
   <p v-if="error" role="alert" class="cleanup-error">{{ error }}</p>
+  <p v-if="writeBlocked" role="alert" class="cleanup-error">版本目录尚未确认，暂不能删除。请关闭窗口并刷新版本。</p>
   <el-alert v-if="result" :type="failedBuilds.length ? 'warning' : 'success'" :closable="false"
    :title="`已删除 ${removedCount} 个包，移除 ${formatMiB(result.removedBytes)}。已清理 ${alreadyRemovedCount} 个，失败 ${failedBuilds.length} 个。`">
    <template v-if="failedBuilds.length" #default>失败 build {{ failedBuilds.join('、') }}，可刷新预览后重试。</template>
@@ -32,7 +33,7 @@
    <span v-if="selected.length" class="cleanup-selection">已选 {{ selected.length }} 个，预计释放 {{ formatMiB(selectedBytes) }}</span>
    <el-button :loading="loading" :disabled="changing" @click="refresh">刷新预览</el-button>
    <el-button :disabled="changing" @click="close">关闭</el-button>
-   <el-button type="danger" :loading="changing" :disabled="loading || !preview || !selected.length" @click="removeSelected">删除选中</el-button>
+   <el-button type="danger" :loading="changing" :disabled="writeBlocked || loading || !preview || !selected.length" @click="removeSelected">删除选中</el-button>
   </template>
  </el-dialog>
 </template>
@@ -43,6 +44,7 @@ import { ElMessageBox } from 'element-plus';
 import { beijingTime, homeworkError } from '/@/api/vvHomework';
 import { cleanupReleasePackages, previewReleaseCleanup, type ReleaseCleanupPreview, type ReleaseCleanupResult } from '/@/api/vvHomework/releases';
 
+const props = defineProps<{ writeBlocked: boolean }>();
 const emit = defineEmits<{ (event: 'close'): void; (event: 'changed'): void }>();
 const lifetime = new AbortController();
 const preview = ref<ReleaseCleanupPreview>();
@@ -90,7 +92,7 @@ async function refresh() {
  }
 }
 async function removeSelected() {
- if (loading.value || changing.value || !preview.value || !selected.value.length) return;
+ if (props.writeBlocked || loading.value || changing.value || !preview.value || !selected.value.length) return;
  const sequences = [...selected.value];
  changing.value = true;
  try {
@@ -98,7 +100,7 @@ async function removeSelected() {
    await ElMessageBox.confirm(`永久删除选中的 ${sequences.length} 个更新 ZIP，预计释放 ${formatMiB(selectedBytes.value)}。删除后旧包下载链接将失效，版本记录会保留。`,
     '确认删除更新包', { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' });
   } catch { return; }
-  if (lifetime.signal.aborted) return;
+  if (lifetime.signal.aborted || props.writeBlocked) return;
   error.value = '';
   result.value = undefined;
   const { data } = await cleanupReleasePackages(sequences, lifetime.signal);
