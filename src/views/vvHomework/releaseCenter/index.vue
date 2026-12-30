@@ -54,7 +54,7 @@
      <p v-if="task.evidenceId">证据编号 {{ scrub(task.evidenceId) }}</p>
     </details>
    </article>
-   <article v-if="pc && manage" class="panel candidates">
+   <article v-if="can('publish')" class="panel candidates">
     <h3>Windows 正式发布</h3>
     <p v-if="!snapshot.candidates.length" class="muted">暂无已核准的候选。</p>
     <div v-for="row in snapshot.candidates" :key="row.id" class="line candidate">
@@ -68,7 +68,7 @@
     <p v-if="snapshot.candidates.length" class="muted">普通发布沿用当前策略，不提高最低版本。</p>
    </article>
    <p v-else-if="!pc" class="muted">当前仅查看 Android 对应渠道的版本及下载资格。Android 发布沿用独立流程。</p>
-   <p v-else class="muted">当前账号仅可查看版本管理信息。</p>
+   <p v-else class="muted">当前账号尚未开放 Windows 正式发布。</p>
    <article class="panel">
     <el-tabs v-model="section">
      <el-tab-pane label="版本列表" name="versions" />
@@ -111,24 +111,25 @@
       <el-table-column label="包大小 / 发布时间（北京）" min-width="184">
        <template #default="{ row }">{{ size(row.size) }} · {{ row.actor ? '操作人 #' + row.actor : '—' }}<div>{{ formattedTime(row.publishedAt) }}</div></template>
       </el-table-column>
-      <el-table-column v-if="manage" label="操作" min-width="235">
+      <el-table-column v-if="can('download') || can('notes') || can('rollback') || can('disable')" label="操作" min-width="235">
        <template #default="{ row }">
-        <el-button link type="primary" :disabled="unavailable || !row.downloadable || row.status === 'DISABLED'" @click="download(row)">
+        <el-button v-if="can('download')" link type="primary" :disabled="unavailable || !row.downloadable || row.status === 'DISABLED'" @click="download(row)">
          {{ pc ? '下载 EXE' : '下载 APK' }}
         </el-button>
         <template v-if="pc && row.status !== 'DISABLED'">
-         <el-button link type="primary" :disabled="blocked" @click="edit('notes', row)">编辑说明</el-button>
+         <el-button v-if="can('notes')" link type="primary" :disabled="blocked" @click="edit('notes', row)">编辑说明</el-button>
          <template v-if="historical(row)">
-          <el-button link :disabled="blocked || !row.recoverable || !snapshot.statsAvailable || !current" @click="rollback(row)">回退</el-button>
-          <el-button link type="danger" :disabled="blocked || !snapshot.statsAvailable" @click="edit('disable', row)">禁用</el-button>
+          <el-button v-if="can('rollback')" link :disabled="blocked || !row.recoverable || !snapshot.statsAvailable || !current" @click="rollback(row)">回退</el-button>
+          <el-button v-if="can('disable')" link type="danger" :disabled="blocked || !snapshot.statsAvailable" @click="edit('disable', row)">禁用</el-button>
          </template>
         </template>
-        <small v-if="!row.downloadable || row.status === 'DISABLED'">当前构建不可下载，请核对原件、状态和权限。</small>
+        <small v-if="can('download') && (!row.downloadable || row.status === 'DISABLED')">当前构建不可下载，请核对原件、状态和权限。</small>
        </template>
       </el-table-column>
      </el-table>
      <el-pagination v-if="versions.length > pageSize" v-model:current-page="page" :page-size="pageSize" :total="versions.length" layout="total, prev, pager, next" />
-     <p v-if="pc && manage" class="muted">禁用当前正式版前，请先切换到可用的替代版。仅原件完整且通过恢复验证的历史版可回退。</p>
+     <p v-if="can('disable')" class="muted">禁用当前正式版前，请先切换到可用的替代版。</p>
+     <p v-if="can('rollback')" class="muted">仅原件完整且通过恢复验证的历史版可回退。</p>
     </template>
     <template v-else-if="section === 'logs'">
      <el-table :data="logs.slice((logPage-1)*pageSize, logPage*pageSize)" empty-text="暂无匹配日志">
@@ -152,8 +153,8 @@
      <p>当前目标　{{ current ? numberPair(current) : '—' }}</p>
      <p v-if="snapshot.policy.minimumBuild">最低构建号 {{ snapshot.policy.minimumBuild }} · {{ snapshot.policy.effectiveAt ? formattedTime(snapshot.policy.effectiveAt) + '（北京）生效' : '立即生效' }}</p>
      <p>{{ snapshot.policy.reason || '暂无策略说明' }}</p>
-     <el-button v-if="pc && manage && current" type="primary" :disabled="blocked || !snapshot.statsAvailable" @click="edit('policy', current)">调整更新策略</el-button>
-     <p v-if="pc && !snapshot.statsAvailable" class="muted">暂时无法核实影响范围，恢复统计后可调整更新策略。</p>
+     <el-button v-if="can('policy') && current" type="primary" :disabled="blocked || !snapshot.statsAvailable" @click="edit('policy', current)">调整更新策略</el-button>
+     <p v-if="can('policy') && !snapshot.statsAvailable" class="muted">暂时无法核实影响范围，恢复统计后可调整更新策略。</p>
     </template>
    </article>
   </template>
@@ -191,7 +192,7 @@
       <el-form-item label="更新方式">
        <el-select v-model="form.policy.mode">
         <el-option v-for="(label, mode) in modes" :key="mode" :value="mode" :label="label"
-         :disabled="mode !== 'manual' && editing.protocol !== undefined && editing.protocol < (mode === 'auto_download' ? 2 : 1)" />
+         :disabled="(mode === 'mandatory' && snapshot?.mandatoryBlocked) || (mode !== 'manual' && editing.protocol !== undefined && editing.protocol < (mode === 'auto_download' ? 2 : 1))" />
        </el-select>
       </el-form-item>
       <template v-if="form.policy.mode === 'mandatory'">
@@ -268,6 +269,10 @@ const coverage = computed(() => {
 });
 const loading = ref(false), sending = ref(false), stale = ref(false), error = ref(''), pending = ref('');
 const manage = computed(() => auth('api/v1/system/vvHomework/release/publish'));
+function can(action: CenterAction['action']) {
+ return manage.value && !!snapshot.value && (pc.value || action === 'download') &&
+  Object.hasOwn(actions, action) && !snapshot.value.blockedActions?.includes(action);
+}
 const unavailable = computed(() => !manage.value || !snapshot.value || loading.value || sending.value || stale.value);
 const blocked = computed(() => unavailable.value || !pc.value || !!pending.value || running.value);
 const details = ref(0);
@@ -319,8 +324,7 @@ function clearDenied(failure: unknown) {
  snapshot.value = undefined;
  details.value = lastRead.value = 0;
  stale.value = true;
- Object.assign(form, { action: '', notes: '', reason: '', build: 0, revision: 0, error: '',
-  policy: { mode: 'manual', minimumBuild: 0, reason: '', effectiveAt: 0 } });
+ resetForm();
  error.value = '登录或权限已失效，请重新核实身份。';
  return true;
 }
@@ -432,7 +436,7 @@ function findVersion(build: number) {
 }
 async function submit(input: CenterAction, confirmation?: string) {
  const data = snapshot.value;
- if (!data || inactive || !sameUser() || blocked.value) return;
+ if (!data || inactive || !sameUser() || blocked.value || !can(input.action) || input.action === 'download') return;
  sending.value = true;
  error.value = '';
  const controller = submission = new AbortController();
@@ -446,7 +450,7 @@ async function submit(input: CenterAction, confirmation?: string) {
     });
    } catch { return; }
   }
-  if (controller.signal.aborted || !sameUser() || !manage.value || data !== snapshot.value) return;
+  if (controller.signal.aborted || !sameUser() || !can(input.action) || data !== snapshot.value) return;
   requestId = makeId();
   remember('', 'requestId:' + requestId);
   const answer = await sendCenter({ ...scopes[scope.value], ...input, requestId, revision: data.revision }, controller.signal);
@@ -459,10 +463,11 @@ async function submit(input: CenterAction, confirmation?: string) {
  } catch (failure) {
   if (!controller.signal.aborted) {
    stale.value = true;
-   if (clearDenied(failure)) return;
    const rejected = (failure as { response?: { data?: { data?: { rejectedRequestId?: string } } } })?.response?.data?.data;
-   if (requestId && rejected?.rejectedRequestId === requestId && sameUser() && localStorage.getItem(key()) === 'requestId:' + requestId) {
-    remember('requestId:' + requestId, '');
+   const confirmed = requestId && rejected?.rejectedRequestId === requestId && sameUser() && localStorage.getItem(key()) === 'requestId:' + requestId;
+   if (confirmed) remember('requestId:' + requestId, '');
+   if (clearDenied(failure)) return;
+   if (confirmed) {
     error.value = '发布请求已被拒绝，请刷新并核对权限和当前版本。';
     return;
    }
@@ -491,16 +496,24 @@ const form = reactive({
  policy: { mode: 'manual', minimumBuild: 0, reason: '', effectiveAt: 0 } as UpdatePolicy, error: ''
 });
 const editing = computed(() => findVersion(form.build));
+function resetForm() {
+ Object.assign(form, { action: '', notes: '', reason: '', build: 0, revision: 0, error: '',
+  policy: { mode: 'manual', minimumBuild: 0, reason: '', effectiveAt: 0 } });
+}
+// 功能权限可独立于策略修订收回，不能等到保存时才关闭旧表单。
+watch(() => form.action && can(form.action), allowed => {
+ if (form.action && !allowed) resetForm();
+}, { flush: 'sync' });
 function edit(action: 'disable' | 'notes' | 'policy', row: CenterVersion) {
  const data = snapshot.value, target = findVersion(row.build);
- if (!data || !target || blocked.value || target.status === 'DISABLED' ||
+ if (!data || !target || blocked.value || !can(action) || target.status === 'DISABLED' ||
   action === 'disable' && (!historical(target) || !data.statsAvailable) ||
   action === 'policy' && data.currentBuild !== row.build) return;
  Object.assign(form, { action, build: target.build, revision: data.revision, notes: target.notes || '', reason: '', policy: { ...data.policy }, error: '' });
 }
 async function save() {
  const row = editing.value, data = snapshot.value;
- if (!form.action || !row || !data || blocked.value || row.status === 'DISABLED') return;
+ if (!form.action || !row || !data || blocked.value || !can(form.action) || row.status === 'DISABLED') return;
  if (form.revision !== data.revision) {
   form.error = '策略已变更，请关闭后重新选择。';
   return;
@@ -519,6 +532,10 @@ async function save() {
   if (build !== data.currentBuild || !data.statsAvailable) return;
   const policy = { ...form.policy, reason: (form.policy.reason || '').trim() };
   const force = policy.mode === 'mandatory';
+  if (force && data.mandatoryBlocked) {
+   form.error = '强制更新须单独审批。';
+   return;
+  }
   if (row.protocol !== undefined && policy.mode !== 'manual' && row.protocol < (policy.mode === 'auto_download' ? 2 : 1)) {
    form.error = '当前构建不支持所选更新方式。';
    return;
@@ -546,13 +563,13 @@ async function save() {
 // 短效地址只交给本次下载，不能缓存进目录、日志或错误提示。签发成功不代表已下载。
 async function download(row: CenterVersion) {
  const target = findVersion(row.build), data = snapshot.value;
- if (!data || inactive || !sameUser() || unavailable.value || !target?.downloadable || target.status === 'DISABLED') return;
+ if (!data || inactive || !sameUser() || unavailable.value || !can('download') || !target?.downloadable || target.status === 'DISABLED') return;
  sending.value = true;
  error.value = '';
  const controller = submission = new AbortController();
  try {
   const result = await sendCenter({ ...scopes[scope.value], action: 'download', build: target.build, requestId: makeId(), revision: data.revision }, controller.signal);
-  if (controller.signal.aborted || !sameUser() || !manage.value || data !== snapshot.value) return;
+  if (controller.signal.aborted || !sameUser() || !can('download') || data !== snapshot.value) return;
   const url = new URL(result.url || '');
   if (url.protocol !== 'https:' || url.origin !== 'https://download.xrc666.com' || url.username || url.password || url.hash) throw Error();
   const link = document.createElement('a');

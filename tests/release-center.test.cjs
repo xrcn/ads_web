@@ -374,3 +374,131 @@ test('中间件业务拒绝或登录失效导致响应缺失时隐藏旧审计�
   assert.equal(f.page.logs.value.length, 0)
  }
 })
+
+function actionFixture() {
+ const f = fixture()
+ const api = evaluate(read('api/vvHomework/releaseCenter.ts'), {
+  '/@/utils/request': { default: async () => ({ data: f.data }) }
+ })
+ f.read = query => api.readCenter(query, new AbortController().signal)
+ f.send = cmd => cmd.action === 'download' ? { url: 'https://download.xrc666.com/app.exe' } : {
+  task: f.data.task = { ...task, action: cmd.action, requestId: cmd.requestId, status: 'COMPLETED' }
+ }
+ return f
+}
+
+test('中心快照逐项授权，未开放操作不可直接提交或发起确认，旧服务仅保留取件', async () => {
+ const actions = ['publish', 'rollback', 'disable', 'policy', 'notes', 'download']
+ for (const allowed of [undefined, ...actions]) {
+  const f = actionFixture(), p = f.page
+  if (allowed) f.data.allowedActions = [allowed]
+  await p.refresh()
+  const [current, previous] = f.data.versions
+  const expected = allowed ?? 'download'
+  for (const action of actions) {
+   assert.equal(p.can(action), action === expected, String(allowed) + ' / ' + action)
+   if (action === expected) continue
+   if (action === 'publish') await p.publish(candidate)
+   else if (action === 'rollback' || action === 'download') await p[action](previous)
+   else {
+    p.edit(action, action === 'policy' ? current : previous)
+    assert.equal(p.form.action, '')
+   }
+  }
+  assert.deepEqual(f.posts, [])
+  assert.deepEqual(f.prompts, [])
+  if (expected === 'publish') await p.publish(candidate)
+  else if (expected === 'rollback' || expected === 'download') await p[expected](previous)
+  else {
+   p.edit(expected, expected === 'policy' ? current : previous)
+   p.form.reason = '已核实'
+   await p.save()
+  }
+  assert.deepEqual(f.posts.map(cmd => cmd.action), [expected])
+ }
+})
+
+test('未授予或异常功能清单全部拒绝，保留版本、审计与原请求核账', async () => {
+ const f = actionFixture(), p = f.page
+ f.data.allowedActions = ['publish']
+ f.send = () => { throw Error('断开') }
+ await p.refresh()
+ await p.publish(candidate)
+ const requestId = f.posts[0].requestId
+ assert.equal(f.memory.size, 1)
+ f.data.task = { ...task, requestId, status: 'COMPLETED' }
+ for (const list of [null, [], 'publish', {}, ['publish', 1], ['download', 'unknown'], ['publish', 'publish']]) {
+  f.data.allowedActions = list
+  await p.refresh()
+  assert.equal(p.current.value.build, build)
+  assert.equal(p.logs.value.length, 1)
+  assert.equal(p.taskLabel.value, '发布完成')
+  assert.equal(f.memory.size, 0)
+  await p.publish(candidate)
+  await p.download(f.data.versions[0])
+  assert.equal(f.posts.length, 1)
+ }
+ assert.equal(f.gets[1].query.requestId, requestId)
+})
+
+test('修订未变时收回编辑权限也须关闭并清空旧表单，Android 保持仅允许下载', async () => {
+ const f = actionFixture(), p = f.page
+ f.data.allowedActions = ['notes', 'policy']
+ await p.refresh()
+ p.edit('notes', f.data.versions[1])
+ assert.equal(p.form.action, 'notes')
+ p.form.notes = '未提交草稿'
+ f.data.allowedActions = ['policy']
+ await p.refresh()
+ assert.equal(p.form.action, '')
+ assert.equal(p.form.notes, '')
+ await p.save()
+ f.data = { ...snapshot(), ...android, allowedActions: ['publish', 'notes', 'download'] }
+ await p.switchScope('android:manual')
+ await p.publish(candidate)
+ p.edit('notes', f.data.versions[1])
+ assert.equal(p.form.action, '')
+ await p.download(f.data.versions[0])
+ assert.deepEqual(f.posts.map(cmd => cmd.action), ['download'])
+})
+
+test('撤权拒绝只清除已明确拒绝的原号，身份错误和断线保留核账', async () => {
+ for (const rejection of ['same', 'other', 'missing']) {
+  const f = fixture()
+  await f.page.refresh()
+  f.send = cmd => {
+   const rejectedRequestId = rejection === 'same' ? cmd.requestId : rejection === 'other' ? id : undefined
+   throw { response: { status: 403, data: { data: { rejectedRequestId } } } }
+  }
+  await f.page.publish(candidate)
+  assert.equal(f.page.snapshot.value, undefined)
+  assert.equal(f.memory.size, rejection === 'same' ? 0 : 1)
+  await f.page.refresh()
+  assert.equal(f.gets.at(-1).query.requestId, rejection === 'same' ? undefined : f.posts[0].requestId)
+  assert.equal(f.posts.length, 1)
+ }
+})
+
+test('开放普通策略不能提交强制更新', async () => {
+ const f = actionFixture()
+ f.data.allowedActions = ['policy']
+ await f.page.refresh()
+ f.page.edit('policy', f.data.versions[0])
+ Object.assign(f.page.form.policy, { mode: 'mandatory', minimumBuild: build, reason: '单独审批' })
+ await f.page.save()
+ assert.equal(f.posts.length, 0)
+ assert.equal(f.prompts.length, 0)
+})
+
+test('统计失效导致明确拒绝时清理原号，提交结果未知则保留原号', async () => {
+ for (const status of [409, 503]) {
+  const f = actionFixture()
+  f.data.allowedActions = ['policy']
+  await f.page.refresh()
+  f.page.edit('policy', f.data.versions[0])
+  f.send = cmd => { throw { response: { status, data: { data: status === 409 ? { rejectedRequestId: cmd.requestId } : {} } } } }
+  await f.page.save()
+  assert.equal(f.posts.length, 1)
+  assert.equal(f.memory.size, status === 409 ? 0 : 1)
+ }
+})

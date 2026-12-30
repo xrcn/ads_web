@@ -64,6 +64,8 @@ interface CenterLog {
 }
 export interface CenterSnapshot extends CenterScope {
  enabled: true;
+ blockedActions: CenterAction['action'][];
+ mandatoryBlocked: boolean;
  revision: number;
  currentBuild: number;
  policy: UpdatePolicy;
@@ -84,19 +86,26 @@ export type CenterAction =
  | { action: 'policy'; policy: UpdatePolicy; confirmed: true };
 
 const prefix = '/api/v1/system/vvHomework/release/';
+const actionNames: CenterAction['action'][] = ['publish', 'rollback', 'disable', 'policy', 'notes', 'download'];
 const options = { __retriedAfterTokenRefresh: true, __skipGlobalErrorMessage: true };
 export async function readCenter(query: CenterScope & { taskId?: string; requestId?: string }, signal: AbortSignal) {
  const response = await request({
   ...options, url: prefix + 'list', method: 'get', params: { ...query, operation: 'center' }, signal
  });
- const data = response.data as CenterSnapshot | { enabled: false };
- if (data?.enabled && data.task) {
+ const data = response.data as (Omit<CenterSnapshot, 'blockedActions' | 'mandatoryBlocked'> & { allowedActions?: unknown }) | { enabled: false };
+ if (data?.enabled !== true) return data;
+ if (data.task) {
   const anchor = data.task.requestId ?? data.task.id;
   if ((query.requestId && anchor !== query.requestId) || (query.taskId && data.task.id !== query.taskId)) {
    throw Error('返回结果不属于原请求');
   }
  }
- return data;
+ // 旧服务没有操作清单，只保留原取件资格。异常清单关闭全部操作，仍可按原号核账。
+ const { allowedActions, ...snapshot } = data;
+ const list = Object.hasOwn(data, 'allowedActions') ? allowedActions : ['download'];
+ const valid = Array.isArray(list) && list.every(action => actionNames.includes(action)) && new Set(list).size === list.length;
+ // 普通策略不包含单独审批的强制更新，本批不允许从常规策略入口提交。
+ return { ...snapshot, mandatoryBlocked: true, blockedActions: actionNames.filter(action => !valid || !list.includes(action)) };
 }
 export async function sendCenter(command: CenterScope & CenterAction & { requestId: string; revision: number }, signal: AbortSignal) {
  const response = await request({
