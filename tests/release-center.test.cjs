@@ -1,0 +1,310 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const ts = require('typescript')
+const Vue = require('vue')
+const { parse, compileScript, compileTemplate } = require('vue/compiler-sfc')
+const axios = require('axios')
+const qs = require('qs')
+
+const read = file => fs.readFileSync(path.resolve(__dirname, '../src', file), 'utf8')
+const base = '/api/v1/system/vvHomework/'
+const win = { platform: 'windows', channel: 'stable' }
+const android = { platform: 'android', channel: 'manual' }
+const build = 1798607849795
+const id = 'a'.repeat(32)
+const candidate = { id: 'pc-batch', kind: 'PC_UI', summary: '列表样式', scope: 'abc..def', build: 0, displayVersion: '' }
+const task = { ...candidate, id, action: 'publish', status: 'ACCEPTED', stage: 'QUEUE', elapsedMs: 913 }
+function snapshot() {
+ const item = { displayVersion: '', version: '0.2.0', status: 'PUBLISHED', online: 3, ready: 2, jobs: 1, downloadable: true }
+ return {
+  enabled: true, ...win, currentBuild: build, revision: 346, online: 4, updatedAt: 1000, statsAvailable: true,
+  policy: { mode: 'auto_download', minimumBuild: 0, effectiveAt: 0, reason: '' },
+  versions: [{ ...item, build }, { ...item, build: build - 1, online: 1, recoverable: true, notes: '原公告' }],
+  candidates: [candidate], logs: [{ taskId: id, action: 'publish', stage: 'CHECK', actor: 8, at: 100, build, status: 'FAILED', detail: '校验未通过' }]
+ }
+}
+
+function evaluate(text, imports, globals = {}) {
+ const code = ts.transpileModule(text.replaceAll('import.meta.env.VITE_API_URL', '"https://fixture.invalid"')
+  .replaceAll('import.meta.env.BASE_URL', '"/"'), {
+  reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+ })
+ assert.deepEqual(code.diagnostics, [])
+ const result = {}
+ new Function('require', 'exports', ...Object.keys(globals), code.outputText)(name => imports[name] || {}, result, ...Object.values(globals))
+ return result
+}
+
+function transport() {
+ const ads = [], direct = []
+ const ok = (config, data) => ({ config, headers: {}, status: 200, statusText: 'OK', data: { code: 0, data } })
+ const imports = {
+  '/@/utils/storage': { Session: { get: key => key === 'token' ? 'login-fixture' : { id: 7 } } },
+  '/@/api/vvHomework/direct': { vvManagementPrefix: base, directVVRequest: async config => {
+   direct.push(config)
+   return ok(config, {})
+  } },
+  axios: { default: { create: options => axios.create({ ...options, adapter: async config => {
+   ads.push(config)
+   return ok(config, config.method === 'post' ? { task } : snapshot())
+  } }) } }, qs: { default: qs }
+ }
+ const request = imports['/@/utils/request'] = evaluate(read('utils/request.ts'), imports)
+ return { ads, direct, request: request.default, api: () => evaluate(read('api/vvHomework/releaseCenter.ts'), imports) }
+}
+
+test('仅中心查询和提交走 ADS 会话，旧管理操作及相邻路径仍用原传输', async () => {
+ const f = transport()
+ for (const [path, method, operation] of [
+  ['release/list', 'get', 'center'], ['release/publish', 'post', 'center'],
+  ['release/list', 'get', 'notes'], ['release/publish', 'post', 'notes'],
+  ['release/list', 'post', 'center'], ['release/publish', 'get', 'center'], ['user/list', 'get', 'center']
+ ]) await f.request({ url: base + path, method, params: { operation } })
+ assert.deepEqual(f.ads.map(c => c.url), [base + 'release/list', base + 'release/publish'])
+ assert.equal(f.direct.length, 5)
+ for (const c of f.ads) assert.equal(c.headers.get('Authorization'), 'Bearer login-fixture')
+ for (const c of f.direct) assert.equal(c.headers.has('Authorization'), false)
+})
+
+test('中心 API 按平台、渠道与原任务号读取，提交候选不附带路径、旧票据或自动重发', async () => {
+ const f = transport(), api = f.api(), signal = new AbortController().signal
+ const cmd = { ...win, requestId: id, action: 'publish', revision: 346, candidateId: candidate.id }
+ await api.readCenter({ ...win, taskId: id }, signal)
+ await api.readCenter({ ...win, requestId: id }, signal)
+ await api.sendCenter(cmd, signal)
+ assert.deepEqual(f.ads[0].params, { operation: 'center', ...win, taskId: id })
+ assert.deepEqual(f.ads[1].params, { operation: 'center', ...win, requestId: id })
+ assert.deepEqual(f.ads[2].params, { operation: 'center' })
+ assert.deepEqual(JSON.parse(f.ads[2].data), cmd)
+ assert.equal(f.ads[2].__retriedAfterTokenRefresh, true)
+ assert.equal(f.direct.length, 0)
+})
+
+function compile(file, imports, globals = {}) {
+ const { descriptor, errors } = parse(read(file), { filename: file })
+ assert.deepEqual(errors, [])
+ const script = compileScript(descriptor, { id: 'center' })
+ const template = compileTemplate({ id: 'center', filename: file, source: descriptor.template.content,
+  compilerOptions: { bindingMetadata: script.bindings } })
+ assert.deepEqual(template.errors, [])
+ return evaluate(script.content, imports, globals).default
+}
+
+function fixture() {
+ const f = { actor: 7, manage: true, data: snapshot(), gets: [], posts: [], clicks: [], events: [], prompts: [], memory: new Map() }
+ f.read = () => f.data
+ f.send = () => ({ task })
+ const api = {
+  async readCenter(query, signal) { f.gets.push({ query, signal }); return f.read(query) },
+  async sendCenter(cmd) { f.posts.push(cmd); return f.send(cmd) }
+ }
+ const imports = {
+  vue: { ...Vue, onMounted(fn) { f.mount = fn }, onActivated() {}, onBeforeUnmount(fn) { f.close = fn }, onDeactivated() {} },
+  '/@/api/vvHomework/releases': { async getReleases() { f.legacyReads++ } },
+  'element-plus': { ElMessage: { success() {}, error() {} }, ElMessageBox: { async confirm(message) {
+   f.prompts.push(message)
+   if (f.cancel) throw Error('取消')
+  } } },
+  '/@/api/vvHomework/releaseCenter': api,
+  '/@/utils/authFunction': { auth: permission => permission === base.slice(1) + 'release/publish' && f.manage },
+  '/@/utils/storage': { Session: { get: key => key === 'token' ? 'fixture' : { id: f.actor } } },
+  '/@/api/vvHomework': { beijingTime: value => value, homeworkError: e => e.message }
+ }
+ const localStorage = { setItem: (k, v) => f.memory.set(k, v), getItem: k => f.memory.get(k) ?? null, removeItem: k => f.memory.delete(k) }
+ const document = { createElement() { return { click() { f.clicks.push(this.href) } } } }
+ f.legacyReads = 0
+ const component = compile('views/vvHomework/releaseCenter/index.vue', imports, { document, localStorage, setTimeout: () => 1, clearTimeout() {} })
+ f.open = () => component.setup({}, { expose() {}, emit: name => f.events.push(name) })
+ f.page = f.open()
+ return f
+}
+
+test('停用、查询失败或越界数据不放行，不回退到旧页面', async () => {
+ const f = fixture()
+ f.read = () => { throw Error('断开') }
+ await f.page.refresh()
+ assert.ok(f.page.error.value)
+ for (const invalid of [{}, { ...snapshot(), ...android }]) {
+  f.read = () => invalid
+  await f.page.refresh()
+  assert.ok(f.page.error.value)
+  await f.page.publish(candidate)
+ }
+ assert.deepEqual(f.events, [])
+ assert.equal(f.posts.length, 0)
+ f.read = () => ({ enabled: false })
+ await f.page.refresh()
+ assert.deepEqual(f.events, [])
+ assert.equal(f.page.disabled.value, true)
+ assert.equal(f.legacyReads, 0)
+})
+
+test('相同版本展示全部历史构建，日志按编号、时间、人员和结果过滤，统计区分零与不可用', async () => {
+ const f = fixture(), p = f.page
+ await p.refresh()
+ assert.equal(p.coverage.value, '75.00%')
+ for (const keyword of ['V0.2.0', '0.2.0']) {
+  p.filter.keyword = keyword
+  assert.deepEqual(p.versions.value.map(v => v.build), [build, build - 1])
+ }
+ p.filter.keyword = String(build)
+ assert.deepEqual(p.versions.value.map(v => v.build), [build])
+ Object.assign(p.filter, { actor: '8', range: [95, 105], status: 'FAILED' })
+ assert.equal(p.logs.value.length, 1)
+ for (const [key, wrong] of [['actor', '7'], ['status', 'RUNNING'], ['range', [101, 200]], ['keyword', '0.2.1']]) {
+  const before = p.filter[key]
+  p.filter[key] = wrong
+  assert.equal(p.logs.value.length, 0)
+  p.filter[key] = before
+ }
+ f.data = { ...snapshot(), online: 0 }
+ await p.refresh()
+ assert.equal(p.coverage.value, '暂无在线用户')
+ f.data = { ...snapshot(), statsAvailable: false }
+ await p.refresh()
+ assert.equal(p.coverage.value, '统计暂不可用')
+})
+
+test('未编号候选一次受理，不重复确认或提交，按服务端任务恢复，正式指针与验收分离', async () => {
+ const f = fixture(), p = f.page
+ await p.refresh()
+ f.data = { ...snapshot(), task }
+ await Promise.all([p.publish(candidate), p.publish(candidate)])
+ assert.equal(f.prompts.length, 0)
+ assert.equal(f.posts.length, 1)
+ assert.match(f.posts[0].requestId, /^[a-f0-9]{32}$/)
+ assert.deepEqual(f.posts[0], { ...win, requestId: f.posts[0].requestId, candidateId: candidate.id, action: 'publish', revision: 346 })
+ assert.equal(p.current.value.build, build)
+ assert.match(p.taskLabel.value, /受理/)
+ f.close()
+ const reopened = f.open()
+ await reopened.refresh()
+ assert.equal(f.gets.at(-1).query.taskId, id)
+ const next = { ...snapshot().versions[0], build: build + 1, displayVersion: '0.2.1' }
+ f.data = { ...snapshot(), currentBuild: next.build, versions: [next, ...snapshot().versions], task: { ...task, build: next.build, status: 'SWITCHED' } }
+ await reopened.refresh()
+ assert.equal(reopened.current.value.build, next.build)
+ assert.equal(reopened.taskLabel.value, '已切换，待核验')
+ await reopened.publish(candidate)
+ assert.equal(f.posts.length, 1)
+ f.data = { ...f.data, task: { ...f.data.task, status: 'COMPLETED' } }
+ await reopened.refresh()
+ assert.equal(reopened.taskLabel.value, '发布完成')
+ assert.equal(f.memory.size, 0)
+})
+
+test('写入断线后只按原请求核账，不能用另一账号或平台覆盖原凭据', async () => {
+ const f = fixture()
+ await f.page.refresh()
+ f.send = () => { throw Error('断开') }
+ await f.page.publish(candidate)
+ await f.page.publish(candidate)
+ assert.equal(f.posts.length, 1)
+ const p = f.open()
+ await p.refresh()
+ assert.equal(f.gets.at(-1).query.requestId, f.posts[0].requestId)
+ await p.publish(candidate)
+ assert.equal(f.posts.length, 1)
+ f.actor = 8
+ await f.open().refresh()
+ assert.equal(f.gets.at(-1).query.requestId, undefined)
+ assert.equal(f.memory.size, 1)
+})
+
+test('只读与 Android 不提交 PC 发布，旧读晚到不得覆盖新渠道', async () => {
+ const f = fixture(), p = f.page
+ f.manage = false
+ await p.refresh()
+ await p.publish(candidate)
+ await p.download(f.data.versions[0])
+ assert.equal(f.posts.length, 0)
+ const wait = Promise.withResolvers()
+ f.read = query => query.platform === 'windows' ? wait.promise : { ...snapshot(), ...android, currentBuild: 0, versions: [] }
+ const previous = p.refresh()
+ f.manage = true
+ await p.switchScope('android:manual')
+ assert.equal(f.gets.at(-2).signal.aborted, true)
+ wait.resolve(snapshot())
+ await previous
+ assert.equal(p.current.value, undefined)
+ await p.publish(candidate)
+ assert.equal(f.posts.length, 0)
+})
+
+test('历史回退要求可恢复，禁用不能针对现役，独立确认可取消', async () => {
+ const f = fixture(), p = f.page
+ f.data.versions.push({ ...f.data.versions[1], build: build - 2, recoverable: false })
+ await p.refresh()
+ await p.rollback(f.data.versions[2])
+ p.edit('disable', f.data.versions[0])
+ await p.save()
+ assert.equal(f.posts.length, 0)
+ f.cancel = true
+ await p.rollback(f.data.versions[1])
+ assert.equal(f.posts.length, 0)
+ f.cancel = false
+ await p.rollback(f.data.versions[1])
+ assert.equal(f.posts.length, 1)
+ assert.equal(f.posts[0].action, 'rollback')
+ assert.equal(f.posts[0].build, build - 1)
+ assert.equal(f.posts[0].confirmed, true)
+ assert.equal(f.prompts.length, 2)
+})
+
+test('禁用须有原因，强制更新绑定最低构建及策略修订，修订说明不触发发布', async () => {
+ for (const action of ['disable', 'policy', 'notes']) {
+  const f = fixture(), p = f.page
+  await p.refresh()
+  p.edit(action, f.data.versions[action === 'policy' ? 0 : 1])
+  if (action === 'disable') {
+   await p.save()
+   assert.equal(f.posts.length, 0)
+   p.form.reason = '该版异常'
+  }
+  if (action === 'policy') Object.assign(p.form.policy, { mode: 'mandatory', minimumBuild: build, reason: '兼容修复' })
+  if (action === 'notes') p.form.notes = '更新详情'
+  await p.save()
+  assert.equal(f.posts.length, 1)
+  const command = f.posts[0]
+  assert.equal(command.action, action)
+  assert.equal(command.revision, 346)
+  if (action === 'notes') assert.equal(command.notes, '更新详情')
+  else assert.equal(command.confirmed, true)
+  if (action === 'policy') assert.equal(command.policy.minimumBuild, build)
+  else assert.equal(command.build, build - 1)
+ }
+})
+
+test('下载限定本行与指定 HTTPS CDN，错误域名、凭据、其他协议均拒绝，授权链接不进入页面提示', async () => {
+ const f = fixture(), p = f.page
+ await p.refresh()
+ for (const origin of ['http://download.xrc666.com', 'https://download.xrc666.com.invalid', 'https://actor@download.xrc666.com', 'javascript:bad']) {
+  f.send = () => ({ url: origin + '/app.exe?key=never-log' })
+  await p.download(f.data.versions[1])
+  assert.equal(f.clicks.length, 0)
+  assert.doesNotMatch(p.error.value, /never-log/)
+ }
+ f.send = () => ({ url: 'https://download.xrc666.com/app.exe?signature=temporary' })
+ await p.download(f.data.versions[1])
+ assert.equal(f.clicks.length, 1)
+ assert.equal(f.posts.at(-1).build, build - 1)
+ assert.equal(f.posts.at(-1).action, 'download')
+ assert.equal(f.memory.size, 0)
+})
+
+test('独立页面挂载只读取中心，停用后清空旧数据，不触发旧版请求或切换', async () => {
+ const f = fixture()
+ await f.mount()
+ assert.deepEqual(f.gets.map(item => item.query), [win])
+ assert.equal(f.page.current.value.build, build)
+ f.data = { enabled: false }
+ await f.page.refresh()
+ assert.equal(f.page.current.value, undefined)
+ assert.equal(f.page.disabled.value, true)
+ await f.page.publish(candidate)
+ assert.equal(f.posts.length, 0)
+ assert.equal(f.legacyReads, 0)
+ assert.deepEqual(f.events, [])
+})

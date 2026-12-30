@@ -34,7 +34,13 @@ function showLoginExpired() {
 // 添加请求拦截器
 service.interceptors.request.use(
 	(config) => {
-		if (config.url?.startsWith(vvManagementPrefix)) {
+		// 只有正式版本中心使用深圳 ADS 会话。其余 VV 接口保留原有票据链路。
+		const center = config.params?.operation === 'center' && (
+			(config.method === 'get' && config.url === vvManagementPrefix + 'release/list') ||
+			(config.method === 'post' && config.url === vvManagementPrefix + 'release/publish')
+		);
+		if (center && config.baseURL !== import.meta.env.VITE_API_URL) throw Error('版本管理请求地址无效');
+		if (!center && config.url?.startsWith(vvManagementPrefix)) {
 			// 在普通 ADS 鉴权和正文转换前分流，票据绑定的字节由直连传输一次生成。
 			// 由直连层处理取消。否则 Axios 会抹去业务请求是否已送出的信息。
 			const signal = config.signal;
