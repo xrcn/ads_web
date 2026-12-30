@@ -19,7 +19,7 @@
   <el-alert v-if="error" :title="error" type="error" :closable="false" />
   <p v-if="pending" class="muted">待核对的{{ pending.startsWith('taskId:') ? '任务号' : '请求号' }} {{ pending.split(':')[1] }}</p>
   <template v-if="snapshot">
-   <p v-if="stale" role="alert">以下为上次读取的数据，刷新成功前暂停操作。</p>
+   <p v-if="stale" role="alert">当前状态待核实，以下为 {{ formattedTime(lastRead) }}（北京）最后一次成功读取的数据，刷新成功前暂停操作。</p>
    <article class="summary" aria-label="当前渠道概览">
     <div>
      <span class="pointer">当前正式版</span>
@@ -142,7 +142,7 @@
        <template #default="{ row }">{{ actions[row.action] || row.action }} · {{ row.stage }}<div>{{ duration(row.durationMs) }}</div></template>
       </el-table-column>
       <el-table-column label="结果与审计" min-width="240">
-       <template #default="{ row }">{{ statusLabels[row.status] || row.status }}<div>{{ scrub(row.detail) }}</div></template>
+       <template #default="{ row }">{{ resultLabel(row) }}<div>{{ scrub(row.detail) }}</div></template>
       </el-table-column>
      </el-table>
      <el-pagination v-if="logs.length > pageSize" v-model:current-page="logPage" :page-size="pageSize" :total="logs.length" layout="total, prev, pager, next" />
@@ -242,7 +242,7 @@ const modes: Record<UpdatePolicy['mode'], string> = {
 };
 const statusLabels: Record<string, string> = {
  ACCEPTED: '已受理', RUNNING: '执行中', SWITCHED: '已切换，待核验', COMPLETED: '发布完成',
- UNKNOWN: '待核账', FAILED: '执行失败', ROLLED_BACK: '已回退'
+ UNKNOWN: '待核账', FAILED: '执行失败', ROLLED_BACK: '已回退', RECOVERING: '回退复验中', ISSUED: '链接已签发，下载待确认'
 };
 const actions: Record<string, string> = {
  publish: '发布正式版', rollback: '回退', disable: '禁用', policy: '更新策略', notes: '编辑说明', download: '下载安装包'
@@ -250,14 +250,14 @@ const actions: Record<string, string> = {
 const scope = ref('windows:stable');
 const pc = computed(() => scope.value === 'windows:stable');
 const snapshot = ref<CenterSnapshot>();
+const lastRead = ref(0);
 const current = computed(() => snapshot.value?.versions.find(row => row.build === snapshot.value?.currentBuild));
 const task = computed(() => snapshot.value?.task);
-const taskLabel = computed(() => {
- const t = task.value;
- if (!t) return '';
+function resultLabel(t: { action: string; status: string }) {
  if (t.status === 'COMPLETED' && t.action !== 'publish') return (actions[t.action] || '操作') + '已完成';
  return statusLabels[t.status] || '待核账';
-});
+}
+const taskLabel = computed(() => task.value ? resultLabel(task.value) : '');
 const running = computed(() => !!task.value && !['COMPLETED', 'FAILED', 'ROLLED_BACK'].includes(task.value.status));
 const coverage = computed(() => {
  const data = snapshot.value;
@@ -310,6 +310,20 @@ async function copy(row: CenterVersion | Candidate | NonNullable<CenterSnapshot[
 
 const owner = Session.get('userInfo')?.id;
 const sameUser = () => Number.isSafeInteger(owner) && owner > 0 && Session.get('userInfo')?.id === owner && !!Session.get('token');
+function clearDenied(failure: unknown) {
+ const reason = failure as { response?: { status?: number; data?: { code?: number } }; message?: string; vvLoginExpired?: boolean };
+ const refused = [reason?.response?.status, reason?.response?.data?.code].some(code => code === 401 || code === 403);
+ // 首次业务 401 可能由全局重新登录提示消费，调用端没有可读取的响应。
+ if (sameUser() && !refused && !reason?.vvLoginExpired && !(failure instanceof TypeError) &&
+  !/未登录|登录状态已过期|权限已失效|无此发布权限|无权访问|权限不足|没有权限/.test(reason?.message || '')) return false;
+ snapshot.value = undefined;
+ details.value = lastRead.value = 0;
+ stale.value = true;
+ Object.assign(form, { action: '', notes: '', reason: '', build: 0, revision: 0, error: '',
+  policy: { mode: 'manual', minimumBuild: 0, reason: '', effectiveAt: 0 } });
+ error.value = '登录或权限已失效，请重新核实身份。';
+ return true;
+}
 const key = () => 'vv-release-center:' + owner + ':' + scope.value;
 const idPattern = /^[a-f0-9]{32}$/;
 const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
@@ -342,6 +356,7 @@ async function refresh() {
   disabled.value = response?.enabled === false;
   if (disabled.value) {
    snapshot.value = undefined;
+   lastRead.value = 0;
    form.action = '';
    details.value = 0;
    return;
@@ -354,17 +369,20 @@ async function refresh() {
    remember(saved, ['COMPLETED', 'FAILED', 'ROLLED_BACK'].includes(result.status) ? '' : 'taskId:' + result.id);
   }
   snapshot.value = { ...response, versions: response.versions ?? [], candidates: response.candidates ?? [], logs: response.logs ?? [] };
+  lastRead.value = Date.now();
   stale.value = false;
   page.value = Math.min(page.value, Math.max(1, Math.ceil(versions.value.length / pageSize)));
   logPage.value = Math.min(logPage.value, Math.max(1, Math.ceil(logs.value.length / pageSize)));
   // 任务由后台继续执行。轮询只读实际阶段，切换平台、离开页面或读取失败后停止。
   schedule();
- } catch {
+ } catch (failure) {
   if (controller.signal.aborted) return;
   stale.value = true;
   disabled.value = false;
-  if (!sameUser()) snapshot.value = undefined;
-  error.value = pending.value ? '尚未核实原操作，请按原号刷新，勿重复提交。' : '版本中心读取失败，请检查登录、权限和连接后刷新。';
+  const status = (failure as { response?: { status?: number } })?.response?.status;
+  if (clearDenied(failure)) return;
+  const reason = status === 503 ? '发布库暂不可用或发行服务未就绪。' : '版本中心读取失败，请检查登录、权限和连接后刷新。';
+  error.value = reason + (pending.value ? '尚未核实原操作，请按原号刷新，勿重复提交。' : '');
  } finally {
   if (reader === controller) loading.value = false;
  }
@@ -376,6 +394,7 @@ function schedule() {
 async function switchScope(value: string) {
  if (!Object.hasOwn(scopes, value) || scope.value === value || sending.value) return;
  scope.value = value;
+ lastRead.value = 0;
  disabled.value = false;
  snapshot.value = undefined;
  details.value = 0;
@@ -440,6 +459,7 @@ async function submit(input: CenterAction, confirmation?: string) {
  } catch (failure) {
   if (!controller.signal.aborted) {
    stale.value = true;
+   if (clearDenied(failure)) return;
    const rejected = (failure as { response?: { data?: { data?: { rejectedRequestId?: string } } } })?.response?.data?.data;
    if (requestId && rejected?.rejectedRequestId === requestId && sameUser() && localStorage.getItem(key()) === 'requestId:' + requestId) {
     remember('requestId:' + requestId, '');
@@ -541,8 +561,8 @@ async function download(row: CenterVersion) {
   link.referrerPolicy = 'no-referrer';
   link.download = '';
   link.click();
- } catch {
-  if (!controller.signal.aborted) error.value = '无法下载所选构建，请核对安装包、版本状态和下载权限。';
+ } catch (failure) {
+  if (!controller.signal.aborted && !clearDenied(failure)) error.value = '无法下载所选构建，请核对安装包、版本状态和下载权限。';
  } finally {
   sending.value = false;
   schedule();

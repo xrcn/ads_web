@@ -308,3 +308,69 @@ test('独立页面挂载只读取中心，停用后清空旧数据，不触发�
  assert.equal(f.legacyReads, 0)
  assert.deepEqual(f.events, [])
 })
+
+test('回退复验仍占用原任务，结案显示已回退且不计发布完成', async () => {
+ const f = fixture(), p = f.page
+ f.data.task = { ...task, stage: 'VERIFY', status: 'RECOVERING' }
+ await p.refresh()
+ assert.equal(p.taskLabel.value, '回退复验中')
+ assert.equal(p.blocked.value, true)
+ await p.publish(candidate)
+ assert.equal(f.posts.length, 0)
+ f.data.task = { ...task, stage: 'DONE', status: 'ROLLED_BACK' }
+ await p.refresh()
+ assert.equal(p.taskLabel.value, '已回退')
+ assert.equal(p.blocked.value, false)
+})
+
+test('发布库不可用时保留上次成功读取时间和版本，切换渠道清空，暂停新操作', async () => {
+ const f = fixture(), p = f.page
+ const start = Date.now()
+ await p.refresh()
+ f.read = () => { throw { response: { status: 503 } } }
+ await p.refresh()
+ assert.match(p.error.value, /发布库暂不可用/)
+ assert.ok(p.lastRead.value >= start && p.lastRead.value <= Date.now())
+ assert.equal(p.current.value.build, build)
+ await p.publish(candidate)
+ assert.equal(f.posts.length, 0)
+ await p.switchScope('android:manual')
+ assert.equal(p.lastRead.value, 0)
+ assert.equal(p.current.value, undefined)
+})
+
+test('日志区分发布完成、管理操作完成和仅签发下载链接', async () => {
+ const p = fixture().page
+ assert.equal(p.resultLabel({ action: 'publish', status: 'COMPLETED' }), '发布完成')
+ assert.equal(p.resultLabel({ action: 'notes', status: 'COMPLETED' }), '编辑说明已完成')
+ assert.equal(p.resultLabel({ action: 'download', status: 'ISSUED' }), '链接已签发，下载待确认')
+})
+
+test('查询、下载和提交失权后均关闭详情并清除快照和编辑内容', async () => {
+ for (const op of ['refresh', 'download', 'publish']) {
+  const f = fixture(), p = f.page
+  await p.refresh()
+  p.details.value = build
+  p.edit('notes', f.data.versions[1])
+  const denied = () => { throw op === 'refresh' ? Error('版本中心权限已失效') : { response: { status: op === 'publish' ? 403 : 401 } } }
+  f.read = f.send = denied
+  await p[op](op === 'publish' ? candidate : f.data.versions[1])
+  assert.equal(p.snapshot.value, undefined)
+  assert.equal(p.details.value, 0)
+  assert.equal(p.form.action, '')
+  assert.equal(p.form.notes, '')
+  assert.equal(p.lastRead.value, 0)
+  assert.equal(p.blocked.value, true)
+ }
+})
+
+test('中间件业务拒绝或登录失效导致响应缺失时隐藏旧审计数据', async () => {
+ for (const failure of [Error('没有权限'), new TypeError('Cannot read properties of undefined')]) {
+  const f = fixture()
+  await f.page.refresh()
+  f.read = () => { throw failure }
+  await f.page.refresh()
+  assert.equal(f.page.current.value, undefined)
+  assert.equal(f.page.logs.value.length, 0)
+ }
+})
