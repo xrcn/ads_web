@@ -502,3 +502,71 @@ test('统计失效导致明确拒绝时清理原号，提交结果未知则保�
   assert.equal(f.memory.size, status === 409 ? 0 : 1)
  }
 })
+
+test('任务核账按任务号隔离同一构建的多次操作，保留未知结果与回退状态', async () => {
+ const f = fixture(), p = f.page
+ f.data.task = { ...task, build, status: 'UNKNOWN' }
+ f.data.logs = [
+  { ...snapshot().logs[0], taskId: 'b'.repeat(32), detail: '另一个任务' },
+  { ...snapshot().logs[0], at: 301, stage: 'READY', status: 'SWITCHED', durationMs: 25 },
+  { ...snapshot().logs[0], at: 100, stage: 'REQUEST', status: 'ACCEPTED', durationMs: 0 }
+ ]
+ await p.refresh()
+ p.filter.status = 'FAILED'
+ assert.deepEqual(Array.from(p.taskEvents.value, v => v.stage), ['REQUEST', 'READY'])
+ assert.equal(p.taskLabel.value, '待核账')
+ assert.equal(p.blocked.value, true)
+ assert.equal(f.posts.length, 0)
+ f.data = { ...f.data, task: { ...task, id: 'b'.repeat(32), build, status: 'ROLLED_BACK' } }
+ await p.refresh()
+ assert.equal(p.taskEvents.value.length, 1)
+ assert.equal(p.taskEvents.value[0].detail, '另一个任务')
+ assert.equal(p.taskLabel.value, '已回退')
+ f.data = snapshot()
+ await p.refresh()
+ assert.equal(p.taskEvents.value.length, 0)
+})
+
+test('升级兼容只列当前正式目标已登记增量，区分旧构建、交付证据和回退资格', async () => {
+ const f = fixture(), p = f.page
+ const next = 20261231190745
+ const file = { sha256: 'b'.repeat(64), size: 42000, baseBuild: 0 }
+ const current = { ...f.data.versions[0], build: next, files: [
+  { ...file, fileType: 'package' }, { ...file, fileType: 'installer' },
+  { ...file, fileType: 'delta', baseBuild: build },
+  { ...file, fileType: 'delta', baseBuild: next - 20 }
+ ] }
+ f.data.currentBuild = next
+ f.data.versions = [current, { ...snapshot().versions[0], recoverable: false, files: [{ ...file, fileType: 'delta', baseBuild: build - 1 }] }]
+ await p.refresh()
+ assert.deepEqual(Array.from(p.upgradePaths.value, v => v.baseBuild), [next - 20, build])
+ assert.equal(p.upgradePaths.value[0].source, undefined)
+ assert.equal(p.upgradePaths.value[1].source.recoverable, false)
+ assert.equal(p.upgradePaths.value[1].source.build, build)
+ assert.equal(p.upgradePaths.value[1].target, next)
+ assert.equal(p.deliveryFiles.value.length, 4)
+ assert.equal(f.posts.length, 0)
+ f.data = { ...f.data, currentBuild: 0 }
+ await p.refresh()
+ assert.equal(p.upgradePaths.value.length, 0)
+ assert.equal(p.deliveryFiles.value.length, 0)
+ f.data = { ...f.data, ...android, currentBuild: next }
+ await p.switchScope('android:manual')
+ assert.equal(p.upgradePaths.value.length, 0)
+ assert.equal(p.deliveryFiles.value.length, 4)
+ assert.equal(f.posts.length, 0)
+})
+
+test('权限失效清除任务核账和版本文件，不能沿用旧渠道的审计数据', async () => {
+ const f = fixture(), p = f.page
+ f.data.task = task
+ f.data.versions[0].files = [{ fileType: 'delta', baseBuild: build - 1, size: 13, sha256: 'a'.repeat(64) }]
+ await p.refresh()
+ assert.equal(p.taskEvents.value.length, 1)
+ assert.equal(p.upgradePaths.value.length, 1)
+ f.read = () => { throw { response: { status: 403 } } }
+ await p.refresh()
+ assert.equal(p.taskEvents.value.length, 0)
+ assert.equal(p.upgradePaths.value.length, 0)
+ assert.equal(p.deliveryFiles.value.length, 0)
+})

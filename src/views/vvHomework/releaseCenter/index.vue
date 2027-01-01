@@ -40,7 +40,7 @@
      <h3>当前任务</h3>
      <el-tag :type="task.status === 'COMPLETED' ? 'success' : task.status === 'FAILED' ? 'danger' : 'info'">{{ taskLabel }}</el-tag>
      <span>{{ actions[task.action] || task.action }} · {{ task.stage }} · 已用 {{ duration(task.elapsedMs) }}</span>
-     <el-button link type="primary" @click="section='logs'">查看日志</el-button>
+     <el-button link type="primary" @click="section='task'">核对本任务</el-button>
     </div>
     <p>{{ numberPair(task) }} <el-button v-if="task.build" link type="primary" @click="copy(task)">复制版本信息</el-button></p>
     <p class="muted">任务号 {{ task.id }} · {{ formattedTime(task.startedAt) }} 开始</p>
@@ -72,10 +72,13 @@
    <article class="panel">
     <el-tabs v-model="section">
      <el-tab-pane label="版本列表" name="versions" />
+     <el-tab-pane label="任务核账" name="task" />
+     <el-tab-pane v-if="pc" label="升级兼容" name="compatibility" />
+     <el-tab-pane label="云端交付" name="delivery" />
      <el-tab-pane label="发布日志" name="logs" />
      <el-tab-pane label="更新策略" name="policy" />
     </el-tabs>
-    <div v-if="section !== 'policy'" class="filters">
+    <div v-if="section === 'versions' || section === 'logs'" class="filters">
      <el-input v-model="filter.keyword" clearable placeholder="版本号或完整构建号" aria-label="版本号或完整构建号" />
      <template v-if="section === 'logs'">
       <el-input v-model="filter.actor" clearable placeholder="操作人编号" aria-label="操作人编号" />
@@ -130,6 +133,73 @@
      <el-pagination v-if="versions.length > pageSize" v-model:current-page="page" :page-size="pageSize" :total="versions.length" layout="total, prev, pager, next" />
      <p v-if="can('disable')" class="muted">禁用当前正式版前，请先切换到可用的替代版。</p>
      <p v-if="can('rollback')" class="muted">仅原件完整且通过恢复验证的历史版可回退。</p>
+    </template>
+    <template v-else-if="section === 'task'">
+     <el-empty v-if="!task" description="当前渠道暂无任务记录" />
+     <template v-else>
+      <div class="line">
+       <h3>{{ actions[task.action] || task.action }} · {{ taskLabel }}</h3>
+       <span class="muted">{{ taskEvents.length }} 条记录 · 任务号 {{ task.id }}</span>
+      </div>
+      <p v-if="task.status === 'UNKNOWN'" role="alert">结果尚未核实，请刷新原任务。核实前请勿再次发起。</p>
+      <p v-else-if="task.status === 'ROLLED_BACK'">已回退，请核对当前正式版及其升级路径。</p>
+      <p v-else-if="task.status === 'SWITCHED'">版本已切换，仍需等待验收结果。</p>
+      <el-table :data="taskEvents.slice((eventPage-1)*pageSize, eventPage*pageSize)" empty-text="本次返回的日志中暂无该任务记录">
+       <el-table-column label="时间（北京）" min-width="178">
+        <template #default="{ row }">{{ formattedTime(row.at) }}</template>
+       </el-table-column>
+       <el-table-column prop="stage" label="阶段" min-width="130" />
+       <el-table-column label="本次耗时" min-width="120">
+        <template #default="{ row }">{{ duration(row.durationMs) }}</template>
+       </el-table-column>
+       <el-table-column label="结果与说明" min-width="235">
+        <template #default="{ row }">{{ resultLabel(row) }}<small>{{ scrub(row.detail) }}</small></template>
+       </el-table-column>
+      </el-table>
+      <el-pagination v-if="taskEvents.length > pageSize" v-model:current-page="eventPage" :page-size="pageSize" :total="taskEvents.length" layout="total, prev, pager, next" />
+     </template>
+    </template>
+    <template v-else-if="section === 'compatibility' && pc">
+     <div class="line">
+      <h3>直升至 {{ current ? numberPair(current) : '待核实的正式版' }}</h3>
+      <span class="muted">已登记 {{ upgradePaths.length }} 条增量路径</span>
+     </div>
+     <p class="muted">仅列出正式版关联的增量文件。回退资格由发布中心判定，实机升级结果以验收回执为准。</p>
+     <el-table :data="upgradePaths.slice((pathPage-1)*pageSize, pathPage*pageSize)" empty-text="暂无已登记的直升路径">
+      <el-table-column label="起始版本" min-width="250">
+       <template #default="{ row }">{{ row.source ? numberPair(row.source) : '构建号 ' + row.baseBuild }}</template>
+      </el-table-column>
+      <el-table-column label="目标构建号" prop="target" min-width="175" />
+      <el-table-column label="增量大小" min-width="125">
+       <template #default="{ row }">{{ size(row.size) }}</template>
+      </el-table-column>
+      <el-table-column label="起始版本的回退资格" min-width="185">
+       <template #default="{ row }">{{ row.source?.recoverable === true ? '可申请回退' : row.source?.recoverable === false ? '不可回退' : '未确认' }}</template>
+      </el-table-column>
+     </el-table>
+     <el-pagination v-if="upgradePaths.length > pageSize" v-model:current-page="pathPage" :page-size="pageSize" :total="upgradePaths.length" layout="total, prev, pager, next" />
+    </template>
+    <template v-else-if="section === 'delivery'">
+     <div class="line">
+      <h3>{{ current ? numberPair(current) : '当前正式版待核实' }}</h3>
+      <span class="muted">已登记 {{ deliveryFiles.length }} 个文件</span>
+     </div>
+     <p class="muted">此处展示发布中心已核验的文件记录。当前云端可用性及下载授权须另行核验。</p>
+     <el-table :data="deliveryFiles.slice((filePage-1)*pageSize, filePage*pageSize)" empty-text="暂无已核验的文件记录">
+      <el-table-column label="制品" min-width="120">
+       <template #default="{ row }">{{ fileLabels[row.fileType] || scrub(row.fileType) }}</template>
+      </el-table-column>
+      <el-table-column label="起始构建号" min-width="175">
+       <template #default="{ row }">{{ row.baseBuild || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="大小" min-width="120">
+       <template #default="{ row }">{{ size(row.size) }}</template>
+      </el-table-column>
+      <el-table-column label="SHA-256" min-width="290">
+       <template #default="{ row }"><span class="hash">{{ row.sha256 }}</span></template>
+      </el-table-column>
+     </el-table>
+     <el-pagination v-if="deliveryFiles.length > pageSize" v-model:current-page="filePage" :page-size="pageSize" :total="deliveryFiles.length" layout="total, prev, pager, next" />
     </template>
     <template v-else-if="section === 'logs'">
      <el-table :data="logs.slice((logPage-1)*pageSize, logPage*pageSize)" empty-text="暂无匹配日志">
@@ -278,6 +348,26 @@ const blocked = computed(() => unavailable.value || !pc.value || !!pending.value
 const details = ref(0);
 const selectedVersion = computed(() => snapshot.value?.versions.find(item => item.build === details.value));
 const section = ref('versions');
+const eventPage = ref(1), pathPage = ref(1), filePage = ref(1);
+const fileLabels: Record<string, string> = { package: '完整包', installer: '安装包', delta: '增量包' };
+// 同一构建可以有多次发布、回退或管理操作，任务视图只接受原任务号。
+const taskEvents = computed(() => {
+ const id = task.value?.id;
+ if (!id || !snapshot.value) return [];
+ return snapshot.value.logs.filter(row => row.taskId === id).sort((a, b) => a.at - b.at);
+});
+const deliveryFiles = computed(() => current.value?.files ?? []);
+const upgradePaths = computed(() => {
+ const target = current.value?.build;
+ if (!pc.value || !target || !snapshot.value) return [];
+ const sources = new Map(snapshot.value.versions.map(row => [row.build, row]));
+ return deliveryFiles.value.filter(file => file.fileType === 'delta' && file.baseBuild > 0)
+  .map(file => ({ ...file, target, source: sources.get(file.baseBuild) }))
+  .sort((a, b) => b.baseBuild - a.baseBuild);
+});
+watch(() => task.value?.id, () => { eventPage.value = 1; });
+watch(() => current.value?.build, () => { pathPage.value = filePage.value = 1; });
+watch(() => taskEvents.value.length, count => { eventPage.value = Math.min(eventPage.value, Math.max(1, Math.ceil(count / pageSize))); });
 const filter = reactive({ keyword: '', actor: '', range: null as number[] | null, status: '' });
 const page = ref(1), logPage = ref(1), pageSize = 10;
 const numberPair = (row: { displayVersion: string; version?: string; build: number }) => {
@@ -406,7 +496,7 @@ async function switchScope(value: string) {
  section.value = 'versions';
  form.action = '';
  Object.assign(filter, { keyword: '', actor: '', status: '', range: null });
- page.value = logPage.value = 1;
+ page.value = logPage.value = eventPage.value = pathPage.value = filePage.value = 1;
  await refresh();
 }
 function pause() {
