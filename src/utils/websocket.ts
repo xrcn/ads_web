@@ -11,6 +11,7 @@ let socket: WebSocket | null = null;
 let isActive: boolean = false;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let isConnecting: boolean = false;
+let cleanupGeneration = 0;
 let messageHandlers: Function[] = [];
 let heartCheckTimer: ReturnType<typeof setTimeout> | null = null;
 let serverTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
@@ -25,6 +26,7 @@ export function getActive(): boolean {
 
 // 清理所有定时器和连接
 export function cleanupWebSocket() {
+  cleanupGeneration++;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -166,16 +168,20 @@ const createSocket = () => {
 
 // 初始化WebSocket事件监听
 const initSocket = () => {
-  if (!socket) return;
+  const connection = socket;
+  if (!connection) return;
+  // 维护重连后旧连接的事件可能迟到，只处理当前连接的消息和心跳。
 
-  socket.onopen = function (_) {
+  connection.onopen = function (_) {
+    if (socket !== connection) return;
     console.log('WebSocket:已连接');
     isActive = true;
     isConnecting = false;
     heartCheck.start();
   };
 
-  socket.onmessage = function (event) {
+  connection.onmessage = function (event) {
+    if (socket !== connection) return;
     isActive = true;
     let isHeart = false;
     const message = JSON.parse(event.data);
@@ -197,7 +203,12 @@ const initSocket = () => {
 
     // 更新token
     if (message.event === 'tokenUpdated') {
+      // 同一次登录的网络重连可以延续刷新，退出或身份已变化时丢弃迟到结果。
+      const generation = cleanupGeneration;
+      const requestedToken = getToken();
+      if (!requestedToken) return;
       refreshToken().then((res: any) => {
+        if (generation !== cleanupGeneration || getToken() !== requestedToken) return;
         const userInfo = res.data.userInfo;
         userInfo.avatar = getUpFileUrl(userInfo.avatar);
         // 存储 token 到浏览器缓存
@@ -219,14 +230,16 @@ const initSocket = () => {
     });
   };
 
-  socket.onerror = function (_) {
+  connection.onerror = function (_) {
+    if (socket !== connection) return;
     console.log('WebSocket:发生错误');
     isActive = false;
     isConnecting = false;
     scheduleReconnect();
   };
 
-  socket.onclose = function (_) {
+  connection.onclose = function (_) {
+    if (socket !== connection) return;
     console.log('WebSocket:已关闭');
     isActive = false;
     isConnecting = false;

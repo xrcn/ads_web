@@ -570,3 +570,135 @@ test('权限失效清除任务核账和版本文件，不能沿用旧渠道的�
  assert.equal(p.upgradePaths.value.length, 0)
  assert.equal(p.deliveryFiles.value.length, 0)
 })
+
+function adminHeartbeat() {
+ const timers = new Map(), sockets = [], notices = []
+ let seq = 1
+ class MockSocket {
+  static CONNECTING = 0
+  static OPEN = 1
+  constructor() { this.readyState = 0; this.sent = []; sockets.push(this) }
+  open() { this.readyState = 1; this.onopen({}) }
+  close() { this.readyState = 3 }
+  send(body) { this.sent.push(JSON.parse(body).event) }
+ }
+ const ws = evaluate(read('utils/websocket.ts').replaceAll('import.meta.env.VITE_WEBSOCKET_URL', '"wss://fixture.invalid/"'), {
+  '/@/utils/gfast': { createWebSocketUrl: x => x, getToken: () => 'fixture' },
+  '/@/stores/noticeStore': { noticeStore: () => ({ setMessages: msg => notices.push(msg) }) }
+ }, {
+  WebSocket: MockSocket, console: { log() {} },
+  setTimeout(fn, ms) { const id = seq++; timers.set(id, { fn, ms }); return id },
+  clearTimeout(id) { timers.delete(id) }
+ })
+ function run(ms) {
+  const selected = [...timers].filter(([, entry]) => entry.ms === ms)
+  assert.equal(selected.length, 1)
+  const [id, entry] = selected[0]
+  timers.delete(id)
+  entry.fn()
+ }
+ return { ws, sockets, timers, notices, run }
+}
+
+test('退出管理连接后旧连接迟到的关闭与错误不会重新安排连接', () => {
+ const { ws, sockets, timers } = adminHeartbeat()
+ ws.default()
+ const old = sockets[0]
+ old.open()
+ ws.cleanupWebSocket()
+ old.onclose({})
+ old.onerror({})
+ assert.equal(ws.getSocket(), null)
+ assert.equal(timers.size, 0)
+})
+
+test('维护断线重连后旧事件不能打断新心跳或混入新连接的通知', () => {
+ const { ws, sockets, timers, notices, run } = adminHeartbeat()
+ ws.default()
+ const old = sockets[0]
+ old.open()
+ old.close()
+ old.onclose({})
+ run(5000)
+ const current = sockets[1]
+ current.open()
+ old.onclose({})
+ old.onmessage({ data: JSON.stringify({ event: 'notice', data: 'old' }) })
+ current.onmessage({ data: JSON.stringify({ event: 'notice', data: 'new' }) })
+ assert.deepEqual(notices, ['new'])
+ assert.equal(ws.getSocket(), current)
+ assert.equal(ws.getActive(), true)
+ assert.equal(timers.size, 1)
+ run(10000)
+ assert.deepEqual(current.sent, ['ping'])
+ current.onmessage({ data: JSON.stringify({ event: 'pong' }) })
+ assert.equal(timers.size, 1)
+ ws.cleanupWebSocket()
+})
+
+test('一次发布和原号核账不清理后台心跳，心跳超时重连不重复提交', async () => {
+ const { ws, sockets, run } = adminHeartbeat()
+ ws.default()
+ sockets[0].open()
+ const f = fixture()
+ await f.page.refresh()
+ f.send = () => { throw Error('已受理但响应丢失') }
+ await f.page.publish(candidate)
+ assert.equal(f.posts.length, 1)
+ run(10000)
+ assert.deepEqual(sockets[0].sent, ['ping'])
+ run(5000)
+ sockets[0].onclose({})
+ run(5000)
+ sockets[1].open()
+ f.data.task = { ...task, requestId: f.posts[0].requestId }
+ await f.page.refresh()
+ assert.equal(f.gets.at(-1).query.requestId, f.posts[0].requestId)
+ assert.equal(f.posts.length, 1)
+ assert.equal(ws.getActive(), true)
+ f.close()
+ assert.equal(ws.getSocket(), sockets[1])
+ ws.cleanupWebSocket()
+})
+
+test('后台令牌刷新迟到不能覆盖换号或退出后的身份，同一身份重连仍可完成刷新', async () => {
+ for (const mode of ['switched', 'signed-out', 'reconnected', 'disposed']) {
+  let token = 'fixture-before', finish, socket
+  const writes = [], timers = new Map()
+  class Socket {
+   static CONNECTING = 0
+   static OPEN = 1
+   constructor() { socket = this; this.readyState = 0 }
+   close() { this.readyState = 3 }
+  }
+  const ws = evaluate(read('utils/websocket.ts').replaceAll('import.meta.env.VITE_WEBSOCKET_URL', '"wss://fixture.invalid/"'), {
+   '/@/utils/gfast': { createWebSocketUrl: x => x, getToken: () => token, getUpFileUrl: x => x },
+   '/@/stores/noticeStore': { noticeStore: () => ({}) },
+   '/@/api/system/personal': { refreshToken: () => new Promise(resolve => { finish = resolve }) },
+   '/@/utils/storage': { Session: { set(key) { writes.push(key) } } },
+   '/@/stores/userInfo': { useUserInfo: () => ({ setUserInfos() { writes.push('refresh') } }) }
+  }, {
+   WebSocket: Socket, console: { log() {} },
+   setTimeout(fn, ms) { timers.set(ms, fn); return ms },
+   clearTimeout(ms) { timers.delete(ms) }
+  })
+  ws.default()
+  socket.readyState = 1
+  socket.onopen({})
+  socket.onmessage({ data: JSON.stringify({ event: 'tokenUpdated' }) })
+  if (mode === 'switched') token = 'fixture-other'
+  if (mode === 'signed-out') token = undefined
+  if (mode === 'disposed') ws.cleanupWebSocket()
+  if (mode === 'reconnected' || mode === 'switched') {
+   socket.close()
+   socket.onclose({})
+   timers.get(5000)()
+   socket.readyState = 1
+   socket.onopen({})
+  }
+  finish({ data: { token: 'fixture-next', userInfo: { avatar: 'fixture' } } })
+  await Promise.resolve()
+  assert.deepEqual(writes, mode === 'reconnected' ? ['token', 'userInfo', 'refresh'] : [], mode)
+  ws.cleanupWebSocket()
+ }
+})
