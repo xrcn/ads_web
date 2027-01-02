@@ -54,6 +54,18 @@
      <p v-if="task.evidenceId">证据编号 {{ scrub(task.evidenceId) }}</p>
     </details>
    </article>
+   <article v-if="pc && can('publish')" class="panel">
+    <h3>OSS 只读预检</h3>
+    <div class="line">
+     <el-input v-model.trim="preparationId" aria-label="准备候选编号" placeholder="32 位准备候选编号" maxlength="32" :disabled="sending" style="max-width: 350px" />
+     <el-button :loading="checkingOSS" :disabled="blocked || !idPattern.test(preparationId)" @click="inspectOSS">核对制品</el-button>
+    </div>
+    <p v-if="ossError" role="alert">{{ ossError }}</p>
+    <details v-if="ossReport">
+     <summary>构建 {{ ossReport.Build }} · {{ ossReport.Passed ? '全部匹配' : '未通过' }} · {{ ossReport.Objects.length }} 件 · {{ formattedTime(ossReport.CheckedAt) }}</summary>
+     <p v-for="file in ossReport.Objects" :key="file.Key" class="hash">{{ ossLabels[file.Status] }} · {{ file.Key }} · {{ size(file.Size) }}</p>
+    </details>
+   </article>
    <article v-if="can('publish')" class="panel candidates">
     <h3>Windows 正式发布</h3>
     <p v-if="!snapshot.candidates.length" class="muted">暂无已核准的候选。</p>
@@ -298,7 +310,7 @@ import { Session } from '/@/utils/storage';
 import { beijingTime } from '/@/api/vvHomework';
 import type { UpdatePolicy } from '/@/api/vvHomework/releases';
 import {
- readCenter, sendCenter, type Candidate, type CenterAction, type CenterScope, type CenterSnapshot, type CenterVersion
+ readCenter, sendCenter, checkPreparationOSS, readPreparationOSS, type OSSReport, type Candidate, type CenterAction, type CenterScope, type CenterSnapshot, type CenterVersion
 } from '/@/api/vvHomework/releaseCenter';
 
 defineOptions({ name: 'vvHomeworkReleaseCenter' });
@@ -498,6 +510,40 @@ async function switchScope(value: string) {
  Object.assign(filter, { keyword: '', actor: '', status: '', range: null });
  page.value = logPage.value = eventPage.value = pathPage.value = filePage.value = 1;
  await refresh();
+}
+const preparationId = ref('');
+const checkingOSS = ref(false);
+const ossReport = ref<OSSReport>();
+const ossError = ref('');
+const ossLabels: Record<string, string> = { matched: '匹配', missing: '缺失', denied: '无读取权限', mismatch: '内容冲突', unknown: '结果未知' };
+watch([preparationId, scope, () => snapshot.value?.revision], () => {
+ ossReport.value = undefined;
+ ossError.value = '';
+});
+async function inspectOSS() {
+ const id = preparationId.value;
+ const revision = snapshot.value?.revision;
+ if (!idPattern.test(id) || !revision || !sameUser() || !can('publish') || blocked.value) return;
+ checkingOSS.value = sending.value = true;
+ clearTimeout(timer);
+ const controller = submission = new AbortController();
+ ossReport.value = undefined;
+ ossError.value = '';
+ try {
+  const wire = await readPreparationOSS(id, controller.signal);
+  if (!sameUser() || controller.signal.aborted) return;
+  const report = await checkPreparationOSS(wire, id, revision, controller.signal);
+  if (sameUser() && !controller.signal.aborted && preparationId.value === id && snapshot.value?.revision === revision) {
+   ossReport.value = report;
+  }
+ } catch (failure) {
+  if (!controller.signal.aborted && !clearDenied(failure)) {
+   ossError.value = failure instanceof Error ? scrub(failure.message) : '预检未完成，请核对候选和授权状态。';
+  }
+ } finally {
+  checkingOSS.value = sending.value = false;
+  if (!inactive) schedule();
+ }
 }
 function pause() {
  inactive = true;

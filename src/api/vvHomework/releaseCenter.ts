@@ -125,3 +125,58 @@ export async function sendCenter(command: CenterScope & CenterAction & { request
  }
  return data;
 }
+
+export interface OSSReport {
+ Candidate: string;
+ Build: number;
+ Revision: number;
+ Receipt: string;
+ Authorization: string;
+ Passed: boolean;
+ CheckedAt: number;
+ Objects: { Key: string; SHA256: string; Size: number; Status: string }[];
+}
+
+export async function readPreparationOSS(id: string, signal: AbortSignal) {
+ const response = await request({
+  ...options, url: prefix + 'list', method: 'get', signal,
+  params: { operation: 'center', platform: 'windows', channel: 'stable', preparation: id }
+ });
+ const wire = response.data?.receipt;
+ if (typeof wire !== 'string' || !wire) throw Error('未取得有效的准备凭证');
+ return wire;
+}
+
+export async function checkPreparationOSS(wire: string, id: string, revision: number, signal: AbortSignal) {
+ const receipt = JSON.parse(wire);
+ if (!/^[a-f0-9]{32}$/.test(id) || receipt?.Assets?.Candidate !== id || receipt.Revision !== revision ||
+     !Number.isSafeInteger(receipt.Assets.Build) || !Number.isSafeInteger(receipt.Assets.Deltas) || receipt.Assets.Deltas < 1 ||
+     JSON.stringify(receipt) !== wire) throw Error('准备凭证与候选或当前策略不符');
+ const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(wire));
+ const digest = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+ async function submit(prior?: string) {
+  const operation = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+  const response = await request({
+   ...options, url: prefix + 'preparation-oss-v3', method: 'post', signal, timeout: 190000,
+   headers: { 'Content-Type': 'application/json', 'X-Release-Operation': operation },
+   data: { Receipt: receipt, PriorOperation: prior }
+  });
+  const report: OSSReport = response.data?.Report;
+  if (response.data?.ID !== operation || report?.Candidate !== id || report.Build !== receipt.Assets.Build ||
+      report.Receipt !== digest || report.Revision !== revision || !Number.isSafeInteger(report.CheckedAt) ||
+      !Array.isArray(report.Objects) || report.Objects.length !== 2 * receipt.Assets.Deltas + 7 ||
+      new Set(report.Objects.map(o => o.Key)).size !== report.Objects.length ||
+      report.Objects.some(o => !o.Key || !/^[a-f0-9]{64}$/.test(o.SHA256) || !Number.isSafeInteger(o.Size) || o.Size <= 0 ||
+       !['matched','missing','denied','mismatch','unknown'].includes(o.Status))) throw Error('预检回执与请求不一致');
+  return { operation, report };
+ }
+ const first = await submit();
+ if (first.report.Authorization !== 'awaiting-management-recheck' || first.report.Passed !== false) {
+  throw Error('初查凭证未通过复核');
+ }
+ const { report } = await submit(first.operation);
+ if (report.Authorization !== 'current' || report.CheckedAt !== first.report.CheckedAt ||
+     JSON.stringify(report.Objects) !== JSON.stringify(first.report.Objects) ||
+     report.Passed !== report.Objects.every(o => o.Status === 'matched')) throw Error('复核回执或授权已变化');
+ return report;
+}

@@ -33,7 +33,9 @@ async function prepare(config: InternalAxiosRequestConfig) {
 	const method = (config.method || 'GET').toUpperCase();
 	const path = config.url || '';
 	const action = path.slice(vvManagementPrefix.length);
-	if (!path.startsWith(vvManagementPrefix) || !/^[a-z-]+(?:\/[a-z-]+)*$/.test(action) ||
+	const preflight = action === 'release/preparation-oss-v3';
+	if (preflight && (method !== 'POST' || config.params != null)) throw failure('预检请求范围无效。');
+	if (!path.startsWith(vvManagementPrefix) || (!preflight && !/^[a-z-]+(?:\/[a-z-]+)*$/.test(action)) ||
 		action === 'user/delete' || action.startsWith('access/') || !['GET', 'PUT', 'POST'].includes(method)) {
 		throw failure('此操作未开放。');
 	}
@@ -80,7 +82,8 @@ async function prepare(config: InternalAxiosRequestConfig) {
 	const intent = action === 'codes/generate'
 		? [config.data.kind, config.data.count, config.data.deadline]
 		: bodySHA256;
-	return { scope: { method, resource, operationId, bodySHA256, headers }, release, write, body, intent };
+	const preparationBody = preflight && body ? new TextDecoder('utf-8', { fatal: true }).decode(body) : undefined;
+	return { scope: { method, resource, operationId, bodySHA256, headers, preparationBody }, release, write, body, intent };
 }
 
 async function issue(scope: Awaited<ReturnType<typeof prepare>>['scope'], signal: AbortSignal, token: string) {
@@ -172,6 +175,9 @@ export const directVVRequest: AxiosAdapter = async config => {
 		if (body && config.onUploadProgress) config.onUploadProgress({ loaded: body.byteLength, total: body.byteLength, bytes: body.byteLength, lengthComputable: true });
 		return { data: answer, status: response.status, statusText: response.statusText, headers: {}, config };
 	} catch (error) {
+		if (submitted && config.url === vvManagementPrefix + 'release/preparation-oss-v3') {
+			throw failure('预检响应未确认，请核对操作号 ' + submitted + '。', 0, true);
+		}
 		if (submitted) throw Object.assign(failure('操作 ' + submitted + ' 的结果尚未核实，请按原编号核账，勿重复提交。', 0, true), { vvLookup: lookup });
 		if (error instanceof Error && 'vvSubmitted' in error) throw error;
 		throw failure('未能完成管理请求，请检查登录状态、连接与浏览器存储。');

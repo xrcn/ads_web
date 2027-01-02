@@ -261,3 +261,42 @@ test('授权码原申请号贯穿票据和提交，页面刷新产生新申请�
  assert.deepEqual([...f.memory.values()],[id])
  linked(f)
 })
+
+test('预检两张票各绑定本次正文，复核只认同一候选和首查编号', async () => {
+ const f=scenario()
+ const checkedAt=Date.now()
+ const receipt={Actor:1,Revision:353,Assets:{Candidate:id,Build:20270102052015,Deltas:1}}
+ const objects=Array.from({length:9},(_,i)=>({Key:'object-'+i,Status:'matched',SHA256:sha('file'+i),Size:32}))
+ const wire=JSON.stringify(receipt)
+ f.accept=async req=>{
+  const body=JSON.parse(req.bytes)
+  const confirm=!!body.PriorOperation
+  return json({code:0,data:{ID:req.headers.get('x-vv-operation-id'),Report:{
+   Candidate:id,Build:receipt.Assets.Build,Revision:353,CheckedAt:checkedAt,Receipt:sha(wire),Objects:objects,
+   Passed:confirm,Authorization:confirm?'current':'awaiting-management-recheck'
+  }}})
+ }
+ const api=f.api('releaseCenter')
+ const result=await api.checkPreparationOSS(wire,id,353,new AbortController().signal)
+ linked(f,2)
+ assert.equal(result.Passed,true)
+ for(const req of f.tickets) {
+  const scope=JSON.parse(req.bytes)
+  assert.equal(scope.resource,prefix+'release/preparation-oss-v3')
+  assert.equal(sha(scope.preparationBody),scope.bodySHA256)
+  assert.equal(scope.headers['x-release-operation'],scope.operationId)
+ }
+ assert.notEqual(f.web[0].headers.get('x-vv-operation-id'),f.web[1].headers.get('x-vv-operation-id'))
+ assert.equal(JSON.parse(f.web[1].bytes).PriorOperation,f.web[0].headers.get('x-vv-operation-id'))
+ assert.deepEqual(JSON.parse(f.web[1].bytes).Receipt,receipt)
+ await assert.rejects(api.checkPreparationOSS(wire,source,353,new AbortController().signal))
+ assert.equal(f.tickets.length,2)
+})
+
+test('预检拒绝串批回执且不会继续取票',async()=>{
+ const f=scenario()
+ const wire=JSON.stringify({Actor:1,Revision:353,Assets:{Candidate:id,Build:20270102052015,Deltas:1}})
+ f.accept=async req=>json({code:0,data:{ID:req.headers.get('x-vv-operation-id'),Report:{Candidate:source,Authorization:'awaiting-management-recheck'}}})
+ await assert.rejects(f.api('releaseCenter').checkPreparationOSS(wire,id,353,new AbortController().signal))
+ linked(f)
+})
